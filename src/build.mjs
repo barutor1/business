@@ -381,7 +381,8 @@ function aboutPage() {
   const body = `<h1>About ${esc(cfg.brand)}</h1>
 <p class="lead">${esc(cfg.brand)} shows the public holidays of ${ALL.length} countries and ${regionCount} regions, and works out how to turn a few days of leave into long breaks. It is free, has no ads and does not track you.</p>
 <h2>How the dates are produced</h2>
-<p>Holiday dates come from the open-source <a href="https://github.com/vacanza/holidays" rel="noopener">python-holidays</a> library (version ${esc(meta.holidaysVersion)}), using its “public holiday” category and each country's own weekend days. The site is rebuilt automatically every month from the newest release of that library, so corrections and law changes arrive without anyone editing a page.</p>
+<p>Holiday dates come from the open-source <a href="https://github.com/vacanza/holidays" rel="noopener">python-holidays</a> library (version ${esc(meta.holidaysVersion)}), using its “public holiday” category and each country's own weekend days. The site is rebuilt automatically twice a month from the newest release of that library, so corrections and law changes arrive without anyone editing a page.</p>
+<p>Days that are free for some people only (optional days, half days, bank holidays, holidays of one religion or of some municipalities) are listed separately on each year's page. They are never counted as public holidays in the figures and plans.</p>
 <p>Holidays that follow a lunar calendar are announced close to the date in many countries. Those dates are estimates and are marked with ≈. A “day in lieu” is the working day off that replaces a holiday falling on a weekend.</p>
 <h2>How the planning works</h2>
 <ul>
