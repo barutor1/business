@@ -106,5 +106,7 @@
  "skip": "Ir para o conteúdo",
  "language": "Idioma",
  "source": "Código-fonte",
- "plan_note": "O planejador só sugere folgas que incluem um feriado. Os dias de férias que ele não usa ficam à sua escolha."
+ "plan_note": "O planejador só sugere folgas que incluem um feriado. Os dias de férias que ele não usa ficam à sua escolha.",
+ "h_other": "Pontos facultativos e outras folgas {year}",
+ "other_intro": "Estes dias só são de folga para parte da população (conforme o município, o setor, o empregador ou a religião) ou apenas em parte do dia. Não entram nos números nem nos planos desta página."
 }

@@ -83,6 +83,8 @@ const cname = (lang, cc) => {
   return display.get(key);
 };
 const sname = (cc, sd) => DATA[cc].regionNames?.[sd] || sd;
+/** Days that are free for some people only: [[iso, names], ...]. Never used in the figures. */
+const others = (cc, sd, year) => DATA[cc].others?.[sd]?.[year] || [];
 const subdivs = (cc) => Object.keys(DATA[cc].regions).filter(Boolean);
 const sameDates = (a = [], b = []) => a.length === b.length && a.every((h, i) => h[0] === b[i][0]);
 /** Regions whose holidays differ from the national list get their own pages. */
@@ -273,6 +275,11 @@ function yearPage(lang, cc, sd, year) {
       h[1] & 1 ? ` <span class="tag">≈ ${esc(t('tag_tentative'))}</span>` : ''}${h[1] & 2 ? ` <span class="tag">${esc(t('tag_observed'))}</span>` : ''}${
       secondary ? `<small class="alt">${esc(secondary)}</small>` : ''}</td></tr>`;
   }).join('');
+  const otherRows = others(cc, sd, year).map((h) => {
+    const { primary, secondary } = hname(cc, [h[0], 0, h[1]], lang);
+    return `<tr><td class="d">${esc(fmtLong(locale, h[0]))}</td><td>${esc(fmtWeekday(locale, h[0]))}</td><td>${esc(primary)}${
+      secondary ? `<small class="alt">${esc(secondary)}</small>` : ''}</td></tr>`;
+  }).join('');
   const planRows = BUDGETS.map((b) => {
     const p = f.plans[b];
     return `<tr><td class="n"><a href="?days=${b}#plan" data-days="${b}" rel="nofollow">${b}</a></td><td class="n">${p.daysOff}</td><td>${
@@ -290,7 +297,8 @@ function yearPage(lang, cc, sd, year) {
     `<p class="lead">${esc(t('yr_sum', vars))}${plan.daysOff ? ` ${esc(t('yr_sum_plan', vars))}` : ''} ${esc(t('yr_sum_work', vars))}</p>` +
     `<div class="stats">${stat(t('st_hol'), n)}${stat(t('st_lw'), f.lw.length)}${stat(t('st_plan', vars), plan.daysOff)}${stat(t('st_wd'), f.working)}</div>` +
     (!sd && showRegions ? `<p class="note">${esc(t('regions_note'))} <a href="#regions">${esc(t('hub_regions'))}</a></p>` : '') +
-    `<section id="holidays"><h2>${esc(t('h_holidays', vars))}</h2>${table(`<thead><tr><th>${esc(t('col_date'))}</th><th>${esc(t('col_day'))}</th><th>${esc(t('col_holiday'))}</th></tr></thead>`, holidayRows)}</section>` +
+    `<section id="holidays"><h2>${esc(t('h_holidays', vars))}</h2>${table(`<thead><tr><th>${esc(t('col_date'))}</th><th>${esc(t('col_day'))}</th><th>${esc(t('col_holiday'))}</th></tr></thead>`, holidayRows)}${
+      otherRows ? `<h3 id="other-days">${esc(t('h_other', vars))}</h3><p class="hint">${esc(t('other_intro'))}</p>${table(`<thead><tr><th>${esc(t('col_date'))}</th><th>${esc(t('col_day'))}</th><th>${esc(t('col_holiday'))}</th></tr></thead>`, otherRows)}` : ''}</section>` +
     `<section id="bridges"><h2>${esc(t('h_bridges', vars))}</h2><p>${esc(t(f.br.length ? 'bridges_intro' : 'bridges_none'))}</p>${
       f.br.length ? table(breaksHead(labels), breakRows(locale, year, f.br, best >= 3 ? best : 0, t('tag_best')), ' wide') : ''}</section>` +
     `<section id="long-weekends"><h2>${esc(t('h_longwe', vars))}</h2><p>${esc(t(f.lw.length ? 'longwe_intro' : 'longwe_none'))}</p>${
@@ -406,6 +414,7 @@ function apiPage() {
 <ul>
 <li><code>weekend</code>: ISO weekday numbers, 1 = Monday … 7 = Sunday.</li>
 <li><code>holidays[].tentative</code>: the date is an estimate (lunar calendars). <code>observed</code>: a day in lieu.</li>
+<li><code>other_days</code>: days that are free for some people only (optional days, half days, bank or religious holidays). They are not part of any figure or plan.</li>
 <li><code>long_weekends</code>: breaks of three or more days that need no leave.</li>
 <li><code>bridge_days</code>: breaks around a holiday, with the working days to take off and the days off gained per leave day.</li>
 <li><code>working_days</code>: per month (January first) and in total.</li>
@@ -429,6 +438,7 @@ function apiDoc(cc, sd, year) {
     id: SAFE[cc][sd], country: cc, subdivision: sd || null, name: sd ? sname(cc, sd) : cname('en', cc), year,
     weekend: c.weekend.map(isoWeekday),
     holidays: f.rows.map((h) => ({ date: h[0], name: h[2]._, ...(h[2].en ? { name_en: h[2].en } : {}), tentative: !!(h[1] & 1), observed: !!(h[1] & 2) })),
+    other_days: others(cc, sd, year).map((h) => ({ date: h[0], name: h[1]._, ...(h[1].en ? { name_en: h[1].en } : {}) })),
     long_weekends: f.lw.map((x) => ({ from: x.from, to: x.to, days_off: x.len })),
     bridge_days: f.br.map((b) => ({ ...slim(b), days_off_per_leave_day: b.eff })),
     working_days: { total: f.working, months: f.wd.map((m) => m.working) },

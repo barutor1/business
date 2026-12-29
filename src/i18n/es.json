@@ -119,5 +119,8 @@
  "regions_note@feriados": "Algunos feriados solo se aplican en determinadas regiones. Elige una región para ver su lista exacta.",
  "plan_note": "El planificador solo propone descansos que incluyen un día festivo. Los días de vacaciones que no usa quedan a tu elección.",
  "plan_note@feriados": "El planificador solo propone descansos que incluyen un feriado. Los días de vacaciones que no usa quedan a tu elección.",
- "xl_holidays@feriados": "Feriados"
+ "xl_holidays@feriados": "Feriados",
+ "h_other": "Días libres solo para algunos {year}",
+ "other_intro": "Estos días solo son festivos para una parte de la población (según el municipio, el sector, la empresa o la religión) o solo durante parte de la jornada. No se incluyen en las cifras ni en los planes de esta página.",
+ "other_intro@feriados": "Estos días solo son feriados para una parte de la población (según la localidad, el sector, el empleador o la religión) o solo durante parte de la jornada. No se incluyen en las cifras ni en los planes de esta página."
 }

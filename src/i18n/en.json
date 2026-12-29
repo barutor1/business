@@ -106,5 +106,7 @@
  "skip": "Skip to content",
  "language": "Language",
  "source": "Source code",
- "plan_note": "The planner only suggests breaks that include a public holiday. Leave days it does not use are yours to place freely."
+ "plan_note": "The planner only suggests breaks that include a public holiday. Leave days it does not use are yours to place freely.",
+ "h_other": "Days off for some people only {year}",
+ "other_intro": "These days are free only for part of the population (depending on municipality, sector, employer or religion) or only for part of the day. They are not counted in the figures and plans on this page."
 }

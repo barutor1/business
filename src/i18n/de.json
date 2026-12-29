@@ -106,5 +106,7 @@
  "skip": "Zum Inhalt springen",
  "language": "Sprache",
  "source": "Quellcode",
- "plan_note": "Der Planer schlägt nur Auszeiten vor, in denen ein Feiertag liegt. Nicht verplante Urlaubstage kannst du frei legen."
+ "plan_note": "Der Planer schlägt nur Auszeiten vor, in denen ein Feiertag liegt. Nicht verplante Urlaubstage kannst du frei legen.",
+ "h_other": "Nicht für alle arbeitsfrei {year}",
+ "other_intro": "Diese Tage sind nur für einen Teil der Bevölkerung frei (je nach Gemeinde, Branche, Arbeitgeber oder Konfession) oder nur einen Teil des Tages. In den Zahlen und Plänen auf dieser Seite sind sie nicht berücksichtigt."
 }

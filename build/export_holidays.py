@@ -17,6 +17,8 @@ OUT = ROOT / "build" / "data"
 CFG = json.loads((ROOT / "site.config.json").read_text())
 SITE_LANGS = sorted({lang.split("-")[0] for lang in CFG["languages"]})
 TENTATIVE, OBSERVED = 1, 2
+# Categories that are no days off (school terms, working Saturdays) or no holidays at all.
+NOT_A_DAY_OFF = {"public", "school", "unofficial", "workday"}
 # (country, month, day): fixed national days. If several vanish at once, the data is broken.
 CANARIES = [("US", 7, 4), ("FR", 7, 14), ("DE", 10, 3), ("BE", 7, 21), ("JP", 1, 1),
             ("BR", 9, 7), ("IT", 8, 15), ("ES", 10, 12), ("PL", 11, 11), ("SE", 6, 6)]
@@ -63,6 +65,35 @@ def export_region(cc, subdiv, years, langs):
     return out
 
 
+def export_others(cc, subdiv, years, langs, categories, public_dates):
+    """Days that are free for some people only (optional, half days, banks, one religion ...):
+    {year: [[iso, {lang: name}], ...]}, without the dates that are public holidays anyway."""
+    days = {}
+    for category in categories:
+        try:
+            runs = {"_": holidays.country_holidays(cc, subdiv=subdiv, years=years, categories=category)}
+            for site_lang, code in langs.items():
+                runs[site_lang] = holidays.country_holidays(
+                    cc, subdiv=subdiv, years=years, categories=category, language=code)
+        except Exception as err:  # a category one subdivision does not have
+            print(f"skip {cc}-{subdiv} {category}: {err}", file=sys.stderr)
+            continue
+        for day, name in runs["_"].items():
+            iso = day.isoformat()
+            if day.year not in years or iso in public_dates or iso in days:
+                continue
+            names = {"_": name}
+            for site_lang in langs:
+                other = runs[site_lang].get(day)
+                if other and other != name:
+                    names[site_lang] = other
+            days[iso] = names
+    out = {}
+    for iso in sorted(days):
+        out.setdefault(iso[:4], []).append([iso, days[iso]])
+    return out
+
+
 def export_country(cc, subdivs, years):
     probe = holidays.country_holidays(cc)
     supported = list(getattr(probe, "supported_languages", ()) or ())
@@ -78,6 +109,13 @@ def export_country(cc, subdivs, years):
             regions[sd] = export_region(cc, sd, years, langs)
         except Exception as err:  # one odd subdivision must not sink the country
             print(f"skip {cc}-{sd}: {err}", file=sys.stderr)
+    categories = [c for c in getattr(probe, "supported_categories", ()) if c not in NOT_A_DAY_OFF]
+    others = {}
+    for sd, region in (regions.items() if categories else ()):
+        public_dates = {h[0] for rows in region.values() for h in rows}
+        found = export_others(cc, sd or None, years[1:-1], langs, categories, public_dates)
+        if found:
+            others[sd] = found
     region_names = {}  # several aliases can name one code: keep the first real name, not a code
     for alias, code in getattr(probe, "subdivisions_aliases", {}).items():
         have = region_names.get(code, "")
@@ -90,6 +128,7 @@ def export_country(cc, subdivs, years):
         "defaultLang": (default or "").split("_")[0],
         "nameLangs": sorted(langs),
         "regions": regions,
+        "others": others,
     }
 
 

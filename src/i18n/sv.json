@@ -106,5 +106,7 @@
  "skip": "Hoppa till innehållet",
  "language": "Språk",
  "source": "Källkod",
- "plan_note": "Planeraren föreslår bara ledigheter som innehåller en helgdag. Semesterdagar som inte används kan du lägga när du vill."
+ "plan_note": "Planeraren föreslår bara ledigheter som innehåller en helgdag. Semesterdagar som inte används kan du lägga när du vill.",
+ "h_other": "Lediga dagar som inte gäller alla {year}",
+ "other_intro": "De här dagarna är lediga bara för en del (beroende på kommun, bransch, arbetsgivare eller religion) eller bara en del av dagen. De räknas inte med i siffrorna och planerna på den här sidan."
 }
