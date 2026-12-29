@@ -32,11 +32,20 @@ else
 fi
 rm -rf dist/.git
 
-# 2. Record the run. The version stored here is the fallback if a later data release is broken.
-python3 - "$version" "$site" <<'PY'
+# 2. Tell IndexNow search engines (Bing, Yandex, Seznam, Naver, Yep) which pages changed.
+#    Until one submission has succeeded, every page is sent, so a site that goes live later
+#    (for example when GitHub Pages is switched on) is still announced in full.
+indexed=$(python3 -c "import json; print(json.load(open('status.json')).get('indexed', False))" 2>/dev/null || echo False)
+if [ "$indexed" != "True" ]; then cp build/data/urls.txt "$changed"; fi
+if [ -s "$changed" ]; then
+  if python3 build/indexnow.py "$site" "$changed"; then indexed=True; else indexed=False; fi
+fi
+
+# 3. Record the run. The version stored here is the fallback if a later data release is broken.
+python3 - "$version" "$site" "$indexed" <<'PY'
 import datetime, json, sys
 status = {"lastRun": datetime.date.today().isoformat(), "holidays": sys.argv[1], "site": sys.argv[2],
-          "pages": sum(1 for _ in open("build/data/urls.txt"))}
+          "pages": sum(1 for _ in open("build/data/urls.txt")), "indexed": sys.argv[3] == "True"}
 open("status.json", "w").write(json.dumps(status, indent=2) + "\n")
 PY
 if ! git diff --quiet -- status.json; then
@@ -44,11 +53,8 @@ if ! git diff --quiet -- status.json; then
   git push -q "$remote" "HEAD:$(git rev-parse --abbrev-ref HEAD)" || echo "::warning::Could not record the build status."
 fi
 
-# 3. GitHub switches schedules off after 60 quiet days; enabling the workflow again resets that.
+# 4. GitHub switches schedules off after 60 quiet days; enabling the workflow again resets that.
 #    Also ask for GitHub Pages to be switched on, which only works where the token may do so.
 call() { curl -fsS -o /dev/null -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$@"; }
 call -X PUT "${api}/actions/workflows/site.yml/enable" || echo "::warning::Could not re-enable the schedule."
 call -X POST "${api}/pages" -d '{"source":{"branch":"gh-pages","path":"/"}}' 2>/dev/null || true
-
-# 4. Tell IndexNow search engines (Bing, Yandex, Seznam, Naver, Yep) which pages changed.
-python3 build/indexnow.py "$site" "$changed" || true
