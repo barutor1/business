@@ -129,3 +129,19 @@ test('browser modules only import files that are shipped', () => {
     }
   }
 });
+
+test('no page address that was handed out before has changed', () => {
+  const frozenFile = new URL('../data/slugs.json', import.meta.url);
+  if (!fs.existsSync(frozenFile)) return;
+  const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8'));
+  const kept = JSON.parse(fs.readFileSync(new URL('../build/data/slugs.json', import.meta.url), 'utf8'));
+  const moved = [];
+  for (const group of ['countries', 'regions']) {
+    for (const [name, places] of Object.entries(frozen[group] || {})) {
+      for (const [place, slug] of Object.entries(places)) {
+        if (kept[group]?.[name]?.[place] !== slug) moved.push(`${group}/${name}/${place}`);
+      }
+    }
+  }
+  assert.deepEqual(moved, []);
+});

@@ -105,30 +105,55 @@ function slugify(text, lang) {
   return s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 const RESERVED = new Set(['about', 'api', 'assets', 'ics']);
+// A page address never changes once it exists. Names come from the runtime's language data and
+// from the holiday data, and both get revised, so data/slugs.json keeps every address handed out
+// so far and only a place that is new gets a fresh one.
+const okSlug = (s) => typeof s === 'string' && s.length < 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && !RESERVED.has(s) && !/^\d{4}$/.test(s);
+const FROZEN = fs.existsSync(path.join(ROOT, 'data/slugs.json')) ? json('data/slugs.json') : {};
+const KEPT = { countries: {}, regions: {} }; // the frozen addresses plus the new ones
+function assign(frozen, keys, fresh) {
+  const kept = {}, used = new Set();
+  for (const [k, s] of Object.entries(frozen && typeof frozen === 'object' ? frozen : {})) {
+    if (okSlug(s) && !used.has(s)) { kept[k] = s; used.add(s); }
+  }
+  for (const k of keys) {
+    if (kept[k]) continue;
+    let s = fresh(k, used);
+    while (!okSlug(s) || used.has(s)) s = `${s || 'x'}-x`;
+    kept[k] = s; used.add(s);
+  }
+  return kept;
+}
 const SLUG = {}, RSLUG = {}, SAFE = {};
 for (const lang of LANG_LIST) {
-  const used = new Set();
-  SLUG[lang] = {};
-  for (const cc of COUNTRIES[lang]) {
-    let s = slugify(cname(lang, cc), lang) || cc.toLowerCase();
-    if (RESERVED.has(s) || used.has(s)) s += `-${cc.toLowerCase()}`;
-    used.add(s);
-    SLUG[lang][cc] = s;
-  }
+  SLUG[lang] = KEPT.countries[lang] = assign(FROZEN.countries?.[lang], COUNTRIES[lang], (cc, used) => {
+    const s = slugify(cname(lang, cc), lang) || cc.toLowerCase();
+    return RESERVED.has(s) || used.has(s) ? `${s}-${cc.toLowerCase()}` : s;
+  });
 }
-for (const cc of ALL) { // region slugs (shared by all languages) and file-safe ids for the API and feeds
-  const used = new Set(), ids = new Set();
-  RSLUG[cc] = {}; SAFE[cc] = { '': cc };
-  for (const sd of subdivs(cc)) {
+for (const cc of ALL) { // region addresses (shared by all languages) and file-safe ids for the API and feeds
+  RSLUG[cc] = assign(FROZEN.regions?.[cc], subdivs(cc), (sd, used) => {
     let s = slugify(sname(cc, sd)) || slugify(sd) || 'region';
     if (/^\d{4}$/.test(s)) s = `r-${s}`;
-    if (used.has(s)) s += `-${slugify(sd) || used.size}`;
-    used.add(s); RSLUG[cc][sd] = s;
+    return used.has(s) ? `${s}-${slugify(sd) || used.size}` : s;
+  });
+  if (Object.keys(RSLUG[cc]).length) KEPT.regions[cc] = RSLUG[cc];
+  const ids = new Set();
+  SAFE[cc] = { '': cc };
+  for (const sd of subdivs(cc)) {
     let id = `${cc}-${sd.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
     if (ids.has(id)) id += `-${ids.size}`;
     ids.add(id); SAFE[cc][sd] = id;
   }
 }
+for (const [lang, map] of Object.entries(FROZEN.countries || {})) { // languages switched off keep their addresses too
+  if (!KEPT.countries[lang] && /^[a-z-]{2,5}$/.test(lang)) KEPT.countries[lang] = assign(map, [], () => '');
+}
+for (const [cc, map] of Object.entries(FROZEN.regions || {})) {
+  if (!KEPT.regions[cc] && /^[A-Z]{2}$/.test(cc)) KEPT.regions[cc] = assign(map, [], () => '');
+}
+const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k] && typeof o[k] === 'object' ? sorted(o[k]) : o[k]]));
+fs.writeFileSync(path.join(ROOT, 'build/data/slugs.json'), `${JSON.stringify(sorted(KEPT), null, 1)}\n`);
 const href = (rel) => BASE + rel, abs = (rel) => `${SITE}/${rel}`;
 const pHome = (lang) => `${lang}/`;
 const pHub = (lang, cc) => `${lang}/${SLUG[lang][cc]}/`;

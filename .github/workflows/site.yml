@@ -29,12 +29,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git clone --quiet --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
-          git -C site remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          # The token goes in a header for this one command; nothing of it is saved in the checkout.
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          git clone --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" site
 
-      # The holiday data is the only outside code. It runs here, without any credentials.
+      # The holiday data is the only outside code. It runs as a separate user on a copy of the
+      # code: without credentials, and unable to change this checkout or the steps that follow.
       - name: Build and test
-        run: bash site/build/build.sh
+        run: |
+          sudo useradd --create-home builder
+          sudo cp -r site /home/builder/site
+          sudo chown -R builder: /home/builder/site
+          sudo -u builder env -i HOME=/home/builder PATH="$PATH" LANG=C.UTF-8 \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" bash /home/builder/site/build/build.sh
+          sudo cp -r /home/builder/site/dist site/dist
+          sudo cp -r /home/builder/site/build/data site/build/data
+          sudo chown -R "$(id -u):$(id -g)" site/dist site/build/data
 
       - name: Publish
         env:
