@@ -39,16 +39,16 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <dxfs count="2"><dxf><font><color rgb="FF0B5D1E"/></font><fill><patternFill><bgColor rgb="FF9FE3A8"/></patternFill></fill></dxf><dxf><font><color rgb="FF0B5D1E"/></font><fill><patternFill><bgColor rgb="FFD9F4DC"/></patternFill></fill></dxf></dxfs>
 </styleSheet>`;
 
-const sheet = ({ rows, cols, merges = [], extra = '', freeze = '', landscape = true, selected = false }) =>
+const sheet = ({ rows, cols, merges = [], extra = '', freeze = '', landscape = true, selected = false, fit = true }) =>
   `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${fit ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : ''}
 <sheetViews><sheetView workbookViewId="0"${selected ? ' tabSelected="1"' : ''}>${freeze}</sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="15"/>
 <cols>${cols.map(([a, b, w]) => `<col min="${a}" max="${b}" width="${w}" customWidth="1"/>`).join('')}</cols>
 <sheetData>${rows.join('')}</sheetData>
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}${extra}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-<pageSetup orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
+<pageSetup orientation="${landscape ? 'landscape' : 'portrait'}"${fit ? ' fitToWidth="1" fitToHeight="0"' : ''}/>
 </worksheet>`;
 
 /**
@@ -118,7 +118,7 @@ export function buildPlanner({ year, title, weekend, holidays, months, weekdays,
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[1, 2, 3].map((i) => `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': STYLES,
     'xl/worksheets/sheet1.xml': sheet({ rows: year1, cols: [[1, 1, 16], [2, 32, 4.2]], selected: true }),
-    'xl/worksheets/sheet2.xml': sheet({ rows: team, cols: [[1, 1, 20], [2, 4, 11], [FIRST, lastCol, 3.2]], merges, extra: rules,
+    'xl/worksheets/sheet2.xml': sheet({ rows: team, cols: [[1, 1, 20], [2, 4, 11], [FIRST, lastCol, 3.2]], merges, extra: rules, fit: false, // a year of columns: for the screen
       freeze: `<pane xSplit="4" ySplit="4" topLeftCell="E5" activePane="bottomRight" state="frozen"/>` }),
     'xl/worksheets/sheet3.xml': sheet({ rows: list, cols: [[1, 1, 14], [2, 2, 16], [3, 3, 52]], landscape: false }),
   };

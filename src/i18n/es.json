@@ -118,5 +118,6 @@
  "st_hol@feriados": "feriados",
  "regions_note@feriados": "Algunos feriados solo se aplican en determinadas regiones. Elige una región para ver su lista exacta.",
  "plan_note": "El planificador solo propone descansos que incluyen un día festivo. Los días de vacaciones que no usa quedan a tu elección.",
- "plan_note@feriados": "El planificador solo propone descansos que incluyen un feriado. Los días de vacaciones que no usa quedan a tu elección."
+ "plan_note@feriados": "El planificador solo propone descansos que incluyen un feriado. Los días de vacaciones que no usa quedan a tu elección.",
+ "xl_holidays@feriados": "Feriados"
 }

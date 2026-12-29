@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Submit changed pages to IndexNow. Never fails the build: search engines can wait."""
 import json
+import os
 import pathlib
 import sys
 import time
@@ -12,9 +13,11 @@ key = json.loads((pathlib.Path(__file__).resolve().parent.parent / "site.config.
 urls = [u.strip() for u in open(changed) if u.strip()]
 if not key or not urls:
     sys.exit("IndexNow: nothing to send.")
+if not site.startswith("https://"):
+    sys.exit("IndexNow: not a public site, skipped.")
 
 key_url = f"{site}/{key}.txt"
-for _ in range(20):  # the engines fetch the key file, so wait until the new site is live
+for _ in range(int(os.environ.get("INDEXNOW_TRIES", "10"))):  # engines fetch the key file: wait until the site is live
     try:
         if urllib.request.urlopen(key_url, timeout=20).read().decode().strip() == key:
             break

@@ -12,21 +12,22 @@ bot=(-c user.name="github-actions[bot]" -c user.email="41898282+github-actions[b
 changed=build/data/changed.txt
 
 # 1. The site is one fresh commit on gh-pages, pushed only when a file differs.
+pages() { git -C dist -c gc.auto=0 -c maintenance.auto=false "${bot[@]}" "$@"; } # no background clean-up racing us
 rm -rf dist/.git
-git -C dist init -q -b gh-pages
-git -C dist add -A
-git -C dist "${bot[@]}" commit -q -m "Publish site (holidays ${version})"
-if git -C dist fetch -q --depth 1 "$remote" gh-pages 2>/dev/null; then
-  git -C dist diff --name-only FETCH_HEAD HEAD -- '*.html' | sed -n 's#\(^\|/\)index\.html$#\1#p' | sed "s#^#${site}/#" > "$changed"
-  if git -C dist diff --quiet FETCH_HEAD HEAD; then
+pages init -q -b gh-pages
+pages add -A
+pages commit -q -m "Publish site (holidays ${version})"
+if pages fetch -q --depth 1 "$remote" gh-pages 2>/dev/null; then
+  pages diff --name-only FETCH_HEAD HEAD -- '*.html' | sed -n 's#\(^\|/\)index\.html$#\1#p' | sed "s#^#${site}/#" > "$changed"
+  if pages diff --quiet FETCH_HEAD HEAD; then
     echo "Site unchanged."
   else
-    git -C dist push -q --force "$remote" gh-pages
+    pages push -q --force "$remote" gh-pages
     echo "Site published: $(wc -l < "$changed") pages changed."
   fi
 else
   cp build/data/urls.txt "$changed"
-  git -C dist push -q --force "$remote" gh-pages
+  pages push -q --force "$remote" gh-pages
   echo "Site published for the first time."
 fi
 rm -rf dist/.git
