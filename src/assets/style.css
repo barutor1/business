@@ -79,7 +79,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padd
 .support h2{margin-top:1rem}
 footer{margin:3rem 0 2rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--mut)}
 footer p{max-width:60rem}
-@media (max-width:40rem){nav.main{margin-left:0;order:3;width:100%}.lang{margin-left:auto}th,td{padding:.45rem .5rem}th{white-space:normal}.wide table{min-width:34rem}.stats{grid-template-columns:1fr 1fr}.stat b{font-size:1.7rem}}
+@media (max-width:40rem){nav.main{margin-left:0;order:3;width:100%}.lang{margin-left:auto}th,td{padding:.45rem .5rem}th{white-space:normal}.wide table{min-width:34rem}.stats{grid-template-columns:1fr 1fr}.stat b{font-size:1.7rem}#holidays td.d{white-space:normal}#holidays td:last-child{overflow-wrap:anywhere}}
 @page{margin:14mm 12mm}
 @media print{
  header.top nav,.lang,.crumbs,form.plan,#downloads,.support,.more,.skip,.note{display:none!important}
