@@ -1,1 +1,48 @@
-# business
+# Long Weekend Atlas
+
+Public holidays, long weekends, bridge days and an exact leave planner for 250 countries and
+their regions, in ten languages, with a free JSON API and calendar feeds. A static site that
+rebuilds and republishes itself; nobody has to touch it.
+
+## How it runs itself
+
+`.github/workflows/site.yml` runs twice a month and after every change to `main`:
+
+1. `build/build.sh` installs the newest [python-holidays](https://github.com/vacanza/holidays)
+   release, exports the data, renders about 4,700 pages plus the API and feeds into `dist/`,
+   and tests the result. If a new data release is broken, it rebuilds with the last version
+   that worked (stored in `status.json`), so the site keeps moving forward on its own.
+2. `build/publish.sh` pushes `dist/` to the `gh-pages` branch when something changed, records
+   the run in `status.json`, re-enables its own schedule (GitHub pauses schedules in
+   repositories that look idle) and reports changed pages to search engines through IndexNow.
+
+The years on the site follow the calendar: the current year and the two after it.
+
+## One-time setup
+
+- **Hosting:** GitHub Pages serves the `gh-pages` branch. On a free GitHub plan the repository
+  must be public. Settings → Pages → Deploy from a branch → `gh-pages`.
+- **Getting paid:** put a payment or donation link in `site.config.json` (`support.url`), a
+  GitHub Sponsors user name (`support.sponsors`), or both. The support box and its menu link
+  appear on every page at the next build. They stay hidden while both are empty.
+- **Optional:** `siteUrl` for a custom domain, `verification.google` for Google Search Console,
+  `contact` for the details that many countries require on a site that takes money.
+
+## Working on it
+
+```bash
+bash build/build.sh
+```
+
+```bash
+SITE_URL=http://localhost:8080 node src/build.mjs
+```
+
+Needs Python 3.10+ and Node 20+, nothing else. `src/lib` holds the date arithmetic, the
+optimizer and the Excel and iCalendar writers; the same files run in the build and in the
+browser. Interface texts are in `src/i18n`.
+
+## Licences
+
+Code: MIT. Holiday data: python-holidays (MIT). Country names: Unicode CLDR, through the
+runtime's `Intl` data.

@@ -1,0 +1,42 @@
+name: Build and publish
+
+# Runs by itself twice a month, and after every change to the main branch.
+# Only git, Python and Node from the runner image are used: there are no third-party
+# actions here that could be deprecated and need attention.
+on:
+  schedule:
+    - cron: '23 4 1,15 * *'
+  push:
+    branches: [main]
+    paths-ignore: [status.json, README.md, LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the site to gh-pages and the status file to main
+  actions: write # keep this schedule enabled
+  pages: write # switch GitHub Pages on if it is off
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fetch the code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git clone --quiet --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" site
+          git -C site remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+
+      # The holiday data is the only outside code. It runs here, without any credentials.
+      - name: Build and test
+        run: bash site/build/build.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash site/build/publish.sh

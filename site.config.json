@@ -1,10 +1,33 @@
 {
   "brand": "Long Weekend Atlas",
   "siteUrl": "",
-  "languages": ["en", "de", "fr", "nl", "es", "it", "pt", "pl", "sv"],
+  "languages": [
+    "en",
+    "de",
+    "fr",
+    "nl",
+    "es",
+    "it",
+    "pt",
+    "pt-br",
+    "pl",
+    "sv"
+  ],
   "firstYear": 2026,
   "yearsAhead": 2,
   "maxYears": 8,
-  "support": { "url": "", "sponsors": "" },
-  "sourceUrl": ""
+  "support": {
+    "url": "",
+    "sponsors": ""
+  },
+  "sourceUrl": "",
+  "indexNowKey": "6e87085cf437a0064270e5c970b9a6e0",
+  "contact": {
+    "name": "",
+    "email": "",
+    "address": ""
+  },
+  "verification": {
+    "google": ""
+  }
 }

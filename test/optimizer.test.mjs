@@ -25,7 +25,6 @@ test('bridge day after a Thursday holiday', () => {
 test('long weekends need a weekday holiday and no leave', () => {
   const lw = longWeekends(be());
   assert.ok(lw.some((x) => x.from === '2027-03-27' && x.to === '2027-03-29' && x.len === 3)); // Easter Monday
-  assert.ok(lw.some((x) => x.from === '2027-12-31' === false || true));
   assert.ok(!lw.some((x) => x.from === '2027-08-14')); // 15 Aug 2027 is a Sunday: ordinary weekend
 });
 
@@ -59,8 +58,9 @@ function brute(cal, budget, minLen) {
     for (let i = 0; i < cal.n; i++) {
       if (!(cal.off[i] || taken[i])) continue;
       let j = i, leave = 0;
-      while (j < cal.n && (cal.off[j] || taken[j])) { leave += taken[j]; j++; }
-      if (leave > 0 && j - i >= minLen) total += j - i;
+      let gains = 0;
+      while (j < cal.n && (cal.off[j] || taken[j])) { leave += taken[j]; gains += cal.gain[j]; j++; }
+      if (leave > 0 && gains > 0 && j - i >= minLen) total += j - i;
       i = j;
     }
     return total;
@@ -80,7 +80,7 @@ test('optimizer is optimal (brute force on random 3-week calendars)', () => {
   for (let round = 0; round < 60; round++) {
     const cal = makeCalendar(2027, [5, 6], []);
     cal.lo = 16 + 3; cal.hi = cal.lo + 20; // shrink "the year" to 3 weeks so brute force is feasible
-    for (let i = cal.lo; i <= cal.hi; i++) if (!cal.off[i] && rnd() < 0.15) { cal.off[i] = 1; cal.hol[i] = 1; }
+    for (let i = cal.lo; i <= cal.hi; i++) if (!cal.off[i] && rnd() < 0.15) { cal.off[i] = 1; cal.hol[i] = 1; cal.gain[i] = 1; }
     for (const budget of [1, 2, 3, 4]) for (const minLen of [3, 4, 5]) {
       const got = optimize(cal, budget, { minLen }).daysOff;
       assert.equal(got, brute(cal, budget, minLen), `round ${round} budget ${budget} minLen ${minLen}`);
@@ -94,4 +94,17 @@ test('candidates are maximal and inside the year', () => {
     assert.ok(!cal.off[c.s - 1] && !cal.off[c.e + 1]);
     assert.ok(c.cost >= 1 && c.cost <= 5 && c.len >= 3);
   }
+});
+
+test('plans only use breaks that include a public holiday on a working day', () => {
+  const holidays = new Set(BE2027), cal = be();
+  for (const budget of [5, 15, 25, 40]) {
+    for (const b of optimize(cal, budget).breaks) {
+      let anchored = false;
+      for (let n = toDay(b.from); n <= toDay(b.to); n++) if (holidays.has(fromDay(n)) && dow(n) < 5) anchored = true;
+      assert.ok(anchored, `${b.from}..${b.to} has no weekday holiday`);
+    }
+  }
+  assert.equal(optimize(makeCalendar(2027, [5, 6], []), 25).daysOff, 0); // no holidays, nothing to plan around
+  assert.equal(optimize(makeCalendar(2027, [5, 6], ['2027-05-01']), 25).daysOff, 0); // a Saturday holiday gains nothing
 });

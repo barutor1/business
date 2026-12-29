@@ -2,7 +2,10 @@
 //
 // Model: a day is "off" (weekend or public holiday) or a working day. A break is a run of
 // consecutive days that are off or taken as leave, bounded on both sides by a working day
-// that is not taken. Its cost is the leave it needs, its length what you get.
+// that is not taken. Its cost is the leave it needs, its length what you get. Plans only use
+// breaks that contain a public holiday on a working day: those are the ones a holiday makes
+// cheaper, and without that rule a large allowance is "best" spent on a row of plain Thursday
+// to Sunday weekends, which nobody needs a planner for.
 import { toDay, fromDay, dow, yearStart, yearEnd } from './dates.mjs';
 
 const PAD = 16; // days kept either side of the year, so breaks can run across New Year
@@ -11,26 +14,32 @@ const PAD = 16; // days kept either side of the year, so breaks can run across N
 export function makeCalendar(year, weekend, holidays) {
   const first = yearStart(year), last = yearEnd(year);
   const start = first - PAD, n = last - first + 1 + 2 * PAD;
-  const off = new Uint8Array(n), hol = new Uint8Array(n), wk = new Set(weekend);
+  const off = new Uint8Array(n), hol = new Uint8Array(n), gain = new Uint8Array(n), wk = new Set(weekend);
   for (let i = 0; i < n; i++) if (wk.has(dow(start + i))) off[i] = 1;
   for (const iso of holidays) {
     const i = toDay(iso) - start;
-    if (i >= 0 && i < n) { off[i] = 1; hol[i] = 1; }
+    if (i < 0 || i >= n) continue;
+    if (!off[i]) gain[i] = 1; // a holiday on a working day: a day off that costs no leave
+    off[i] = 1; hol[i] = 1;
   }
-  return { year, start, n, off, hol, weekend: wk, lo: PAD, hi: PAD + last - first };
+  return { year, start, n, off, hol, gain, weekend: wk, lo: PAD, hi: PAD + last - first };
 }
 
-/** Every break that costs 1..maxCost leave days (all inside the year) and lasts at least minLen days. */
+/**
+ * Every break that costs 1..maxCost leave days (all inside the year), lasts at least minLen
+ * days and contains a public holiday on a working day.
+ */
 export function candidates(cal, { maxCost = 10, minLen = 4 } = {}) {
-  const { n, off, lo, hi } = cal, out = [];
+  const { n, off, gain, lo, hi } = cal, out = [];
   for (let s = 1; s < n - 1; s++) {
     if (off[s - 1]) continue; // a break is maximal: it cannot start right after a day off
-    let cost = 0;
+    let cost = 0, gains = 0;
     for (let e = s; e < n - 1; e++) {
       if (!off[e]) {
         if (e < lo || e > hi || ++cost > maxCost) break;
       }
-      if (cost > 0 && !off[e + 1] && e - s + 1 >= minLen) out.push({ s, e, cost, len: e - s + 1 });
+      gains += gain[e];
+      if (cost > 0 && gains > 0 && !off[e + 1] && e - s + 1 >= minLen) out.push({ s, e, cost, len: e - s + 1 });
     }
   }
   return out;
@@ -98,7 +107,7 @@ function offBlocks(cal) {
 
 const touchesYear = (cal, s, e) => e >= cal.lo && s <= cal.hi;
 const hasWeekdayHoliday = (cal, s, e) => {
-  for (let i = s; i <= e; i++) if (cal.hol[i] && !cal.weekend.has(dow(cal.start + i))) return true;
+  for (let i = s; i <= e; i++) if (cal.gain[i]) return true;
   return false;
 };
 

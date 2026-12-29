@@ -15,9 +15,9 @@ import holidays
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "build" / "data"
 CFG = json.loads((ROOT / "site.config.json").read_text())
-SITE_LANGS = CFG["languages"]
+SITE_LANGS = sorted({lang.split("-")[0] for lang in CFG["languages"]})
 TENTATIVE, OBSERVED = 1, 2
-# (country, month, day): a holiday that must exist every year, or the data is not trustworthy.
+# (country, month, day): fixed national days. If several vanish at once, the data is broken.
 CANARIES = [("US", 7, 4), ("FR", 7, 14), ("DE", 10, 3), ("BE", 7, 21), ("JP", 1, 1),
             ("BR", 9, 7), ("IT", 8, 15), ("ES", 10, 12), ("PL", 11, 11), ("SE", 6, 6)]
 
@@ -78,8 +78,14 @@ def export_country(cc, subdivs, years):
             regions[sd] = export_region(cc, sd, years, langs)
         except Exception as err:  # one odd subdivision must not sink the country
             print(f"skip {cc}-{sd}: {err}", file=sys.stderr)
+    region_names = {}  # several aliases can name one code: keep the first real name, not a code
+    for alias, code in getattr(probe, "subdivisions_aliases", {}).items():
+        have = region_names.get(code, "")
+        if code in regions and (not have or (len(have) <= 3 and len(alias) > len(have))):
+            region_names[code] = alias
     return {
         "code": cc,
+        "regionNames": region_names,
         "weekend": sorted(getattr(probe, "weekend", {5, 6})),
         "defaultLang": (default or "").split("_")[0],
         "nameLangs": sorted(langs),
@@ -91,12 +97,15 @@ def validate(exported, years):
     problems = []
     if len(exported) < 200:
         problems.append(f"only {len(exported)} countries exported")
+    missing = []
     for cc, month, day in CANARIES:
         country = exported.get(cc)
         for y in years:
             dates = {h[0] for h in (country or {"regions": {"": {}}})["regions"][""].get(str(y), [])}
             if f"{y}-{month:02d}-{day:02d}" not in dates:
-                problems.append(f"{cc} is missing {y}-{month:02d}-{day:02d}")
+                missing.append(f"{cc} {y}-{month:02d}-{day:02d}")
+    if len({m.split()[0] for m in missing}) > 2:  # one country changing its law must not stop the site
+        problems.append("national days missing: " + ", ".join(missing))
     empty = [cc for cc, c in exported.items() if not any(c["regions"][""].values())]
     if len(empty) > 10:
         problems.append(f"{len(empty)} countries have no holidays at all")
