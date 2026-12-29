@@ -59,29 +59,9 @@ fi
 
 # 3. Record the run: the data version (the fallback if a later release is broken) and the
 #    page addresses handed out so far (so that none of them ever changes).
-python3 - "$version" "$site" "$indexed" <<'PY'
-import datetime, json, os, re, sys
-status = {"lastRun": datetime.date.today().isoformat(), "holidays": sys.argv[1], "site": sys.argv[2],
-          "pages": sum(1 for _ in open("build/data/urls.txt")), "indexed": sys.argv[3] == "True"}
-open("status.json", "w").write(json.dumps(status, indent=2) + "\n")
-
-new = "build/data/slugs.json"
-if os.path.isfile(new) and os.path.getsize(new) < 2_000_000:
-    text = open(new, encoding="utf-8").read()
-    slugs = json.loads(text)
-    groups = [slugs.get("countries"), slugs.get("regions")]
-    if set(slugs) == {"countries", "regions"} and all(
-        isinstance(group, dict) and all(
-            re.fullmatch(r"[A-Za-z-]{2,5}", name) and isinstance(places, dict) and all(
-                isinstance(place, str) and len(place) < 40 and isinstance(slug, str)
-                and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug) and len(slug) < 80
-                for place, slug in places.items())
-            for name, places in group.items())
-        for group in groups):
-        os.makedirs("data", exist_ok=True)
-        open("data/slugs.json", "w", encoding="utf-8").write(text)
-PY
-git add -- status.json data/slugs.json
+python3 build/record.py "$version" "$site" "$indexed"
+git add -- status.json
+if [ -f data/slugs.json ]; then git add -- data/slugs.json; fi
 if ! git diff --cached --quiet; then
   git "${bot[@]}" commit -q -m "Record build status"
   git push -q "$remote" "HEAD:$(git rev-parse --abbrev-ref HEAD)" || echo "::warning::Could not record the build status."
