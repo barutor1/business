@@ -26,7 +26,7 @@
  "in_days": "in {n} days",
  "today": "today",
  "tomorrow": "tomorrow",
- "yr_title": "{region} public holidays and bridge days {year}",
+ "yr_title": "{region} {year}: public holidays and bridge days",
  "yr_desc": "{region} {year}: public holidays ({n}), long weekends ({lw}) and the best bridge days. With {b} days of leave you get up to {d} days off. Free calendar, Excel planner and iCal.",
  "yr_sum": "Public holidays in {year}: {n}, of which {wd} on working days and {we} at the weekend.",
  "yr_sum_plan": "With {b} days of leave you can get up to {d} days off.",
@@ -109,5 +109,8 @@
  "plan_note": "The planner only suggests breaks that include a public holiday. Leave days it does not use are yours to place freely.",
  "h_other": "Days off for some people only {year}",
  "other_intro": "These days are free only for part of the population (depending on municipality, sector, employer or religion) or only for part of the day. They are not counted in the figures and plans on this page.",
- "colon": ":"
+ "colon": ":",
+ "st_lieu": "days in lieu",
+ "crumbs": "Breadcrumb",
+ "err_load": "Something went wrong. Reload the page and try again."
 }

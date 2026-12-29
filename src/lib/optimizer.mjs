@@ -10,19 +10,29 @@ import { toDay, fromDay, dow, yearStart, yearEnd } from './dates.mjs';
 
 const PAD = 16; // days kept either side of the year, so breaks can run across New Year
 
-/** @param {number[]} weekend weekday numbers, Monday = 0 @param {Iterable<string>} holidays ISO dates */
-export function makeCalendar(year, weekend, holidays) {
+/**
+ * @param {number[]} weekend weekday numbers, Monday = 0
+ * @param {Iterable<string>} holidays ISO dates
+ * @param {Iterable<string>} [workdays] ISO dates of weekend days that are worked (a few countries
+ *   move a working day to a Saturday or Sunday to make a long break out of a holiday)
+ */
+export function makeCalendar(year, weekend, holidays, workdays = []) {
   const first = yearStart(year), last = yearEnd(year);
   const start = first - PAD, n = last - first + 1 + 2 * PAD;
-  const off = new Uint8Array(n), hol = new Uint8Array(n), gain = new Uint8Array(n), wk = new Set(weekend);
-  for (let i = 0; i < n; i++) if (wk.has(dow(start + i))) off[i] = 1;
+  const off = new Uint8Array(n), hol = new Uint8Array(n), gain = new Uint8Array(n), rest = new Uint8Array(n), wk = new Set(weekend);
+  for (let i = 0; i < n; i++) if (wk.has(dow(start + i))) off[i] = rest[i] = 1;
+  for (const iso of workdays) {
+    const i = toDay(iso) - start;
+    if (i >= 0 && i < n) off[i] = rest[i] = 0;
+  }
   for (const iso of holidays) {
     const i = toDay(iso) - start;
     if (i < 0 || i >= n) continue;
     if (!off[i]) gain[i] = 1; // a holiday on a working day: a day off that costs no leave
     off[i] = 1; hol[i] = 1;
   }
-  return { year, start, n, off, hol, gain, weekend: wk, lo: PAD, hi: PAD + last - first };
+  // rest: the weekend days that really are free
+  return { year, start, n, off, hol, gain, rest, weekend: wk, lo: PAD, hi: PAD + last - first };
 }
 
 /**
@@ -111,10 +121,13 @@ const hasWeekdayHoliday = (cal, s, e) => {
   return false;
 };
 
-/** Breaks of minLen+ days that need no leave and exist because of a public holiday. */
+/**
+ * Breaks of minLen+ days that need no leave and exist because of a public holiday. A break
+ * across New Year belongs to the year (or years) whose holiday on a working day makes it.
+ */
 export function longWeekends(cal, minLen = 3) {
   return offBlocks(cal)
-    .filter(([s, e]) => e - s + 1 >= minLen && touchesYear(cal, s, e) && hasWeekdayHoliday(cal, s, e))
+    .filter(([s, e]) => e - s + 1 >= minLen && touchesYear(cal, s, e) && hasWeekdayHoliday(cal, Math.max(s, cal.lo), Math.min(e, cal.hi)))
     .map(([s, e]) => ({ from: fromDay(cal.start + s), to: fromDay(cal.start + e), len: e - s + 1 }));
 }
 
@@ -142,7 +155,7 @@ export function workingDays(cal) {
   for (let i = cal.lo; i <= cal.hi; i++) {
     const day = cal.start + i, row = months[+fromDay(day).slice(5, 7) - 1];
     row.days++;
-    if (cal.weekend.has(dow(day))) row.weekend++;
+    if (cal.rest[i]) row.weekend++;
     else if (cal.hol[i]) row.holidays++;
     else row.working++;
   }

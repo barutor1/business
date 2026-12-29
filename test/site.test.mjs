@@ -31,6 +31,11 @@ test('pages are complete and every internal link resolves', () => {
   }
   for (const f of html) {
     const src = read(f), bad = (msg) => problems.push(`${f}: ${msg}`);
+    const forward = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(src)?.[1]; // the address of a year that is no longer kept
+    if (forward) {
+      if (!files.has(`${forward.slice(BASE.length)}index.html`)) bad(`leads to a missing page: ${forward}`);
+      continue;
+    }
     if ((src.match(/<h1[ >]/g) || []).length !== 1) bad('needs exactly one h1');
     if (!/<title>[^<]{10,}<\/title>/.test(src)) bad('title missing or too short');
     if (!/<meta name="description" content="[^"]{20,}">/.test(src)) bad('description missing or too short');
@@ -83,13 +88,28 @@ test('the API files are consistent with themselves', () => {
     for (const id of [c.id, ...c.subdivisions.map((s) => s.id)]) {
       if (!/^[A-Za-z0-9-]+$/.test(id)) problems.push(`unsafe id ${id}`);
       if (!files.has(`ics/${id}.ics`)) problems.push(`missing feed for ${id}`);
-      for (const year of index.years) {
+      const years = c.subdivisions.find((s) => s.id === id)?.years || c.years;
+      if (id === c.id && !years.length) problems.push(`${id}: listed without a year`);
+      if (years.some((y) => !index.years.includes(y))) problems.push(`${id}: year outside the range`);
+      for (const year of years) {
         const file = `api/v1/${id}/${year}.json`, bad = (msg) => problems.push(`${file}: ${msg}`);
         if (!files.has(file)) { bad('missing'); continue; }
-        const d = JSON.parse(read(file)), weekend = new Set(d.weekend), dates = d.holidays.map((h) => h.date);
+        const d = JSON.parse(read(file)), weekend = new Set(d.weekend), dates = d.holidays.map((h) => h.date), worked = new Set(d.working_weekend_days);
+        if (!dates.length) bad('a year without holidays must not be published');
         if (dates.some((x) => !x.startsWith(`${year}-`))) bad('holiday outside the year');
         if (dates.join() !== [...new Set(dates)].sort().join()) bad('holidays not sorted and unique');
-        const isWeekend = (iso) => weekend.has(dow(toDay(iso)) + 1), holiday = new Set(dates);
+        if (!(d.holiday_count > 0 && d.holiday_count <= dates.length)) bad('holiday count out of range');
+        if (d.working_weekend_days.some((x) => !weekend.has(dow(toDay(x)) + 1) || !x.startsWith(`${year}-`))) bad('a worked weekend day is no weekend day of the year');
+        const isWeekend = (iso) => weekend.has(dow(toDay(iso)) + 1) && !worked.has(iso), holiday = new Set(dates);
+        for (const lw of d.long_weekends) {
+          let made = false;
+          for (let n = toDay(lw.from); n <= toDay(lw.to); n++) {
+            const iso = new Date(n * 86400000).toISOString().slice(0, 10);
+            if (worked.has(iso) && !holiday.has(iso)) bad(`long weekend ${lw.from} runs through a worked weekend day`);
+            if (holiday.has(iso) && !isWeekend(iso)) made = true;
+          }
+          if (!made) bad(`long weekend ${lw.from} has no holiday of ${year} on a working day`);
+        }
         const days = toDay(`${year}-12-31`) - toDay(`${year}-01-01`) + 1;
         let working = 0;
         for (let n = toDay(`${year}-01-01`); n < toDay(`${year}-01-01`) + days; n++) {
@@ -113,7 +133,13 @@ test('the API files are consistent with themselves', () => {
 
 test('calendar feeds are valid iCalendar', () => {
   const problems = [];
-  for (const f of [...files].filter((x) => x.endsWith('.ics'))) {
+  const feeds = [...files].filter((x) => x.endsWith('.ics'));
+  for (const page of html) { // every feed a page offers exists
+    for (const [, url] of read(page).matchAll(/href="webcal:\/\/[^"/]+([^"]+)"/g)) {
+      if (!files.has(url.slice(BASE.length))) problems.push(`${page}: feed ${url} is missing`);
+    }
+  }
+  for (const f of feeds) {
     const text = read(f), lines = text.split('\r\n');
     if (lines[0] !== 'BEGIN:VCALENDAR' || lines.at(-2) !== 'END:VCALENDAR' || lines.at(-1) !== '') problems.push(`${f}: bad envelope`);
     if (lines.some((l) => Buffer.byteLength(l) > 75)) problems.push(`${f}: line longer than 75 octets`);

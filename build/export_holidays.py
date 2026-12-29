@@ -44,25 +44,59 @@ def pick_language(site_lang, supported, default):
     return sorted(cands, key=lambda l: (l != site_lang, l))[0]
 
 
+def weekend_of(run, year):
+    """Weekday numbers (Monday = 0) that are the weekend there in the middle of a year."""
+    week = [datetime.date(year, 7, 1) + datetime.timedelta(days=i) for i in range(7)]
+    try:
+        return sorted(d.weekday() for d in week if run.is_weekend(d))
+    except Exception:  # an older release without is_weekend()
+        return sorted(getattr(run, "weekend", {5, 6}))
+
+
 def export_region(cc, subdiv, years, langs):
-    """{year: [[iso, flags, {lang: name}], ...]} for one country or subdivision."""
+    """One country or subdivision:
+    rows      {year: [[iso, flags, {lang: name}], ...]}
+    weekend   {year: [weekday, ...]}
+    workdays  [iso, ...]  weekend days that are worked, to make up for a day off
+    lieu      {year: n}   rows that are no holiday of their own: days in lieu and swapped days
+    """
     runs = {"_": holidays.country_holidays(cc, subdiv=subdiv, years=years)}
     for site_lang, code in langs.items():
         runs[site_lang] = holidays.country_holidays(cc, subdiv=subdiv, years=years, language=code)
+    try:  # the same list without days in lieu and without holidays moved to another day
+        plain = set(holidays.country_holidays(cc, subdiv=subdiv, years=years, observed=False).keys())
+    except Exception:
+        plain = None
     marker = runs.get("en", runs["_"])
     out = {str(y): [] for y in years}
+    added = dict.fromkeys(years, 0)
     for day in sorted(runs["_"].keys()):
         if day.year not in years:
             continue
         label = marker.get(day, "").lower()
-        flags = (TENTATIVE if "estimated" in label else 0) | (OBSERVED if "observed" in label else 0)
+        swapped = "substituted from" in label  # a day off that is worked back on a weekend day
+        moved = day not in plain if plain is not None else "observed" in label
+        flags = (TENTATIVE if "estimated" in label else 0) | (OBSERVED if moved or swapped else 0)
+        if moved or swapped:
+            added[day.year] += 1
         names = {"_": runs["_"][day]}
         for site_lang in langs:
             name = runs[site_lang].get(day)
             if name and name != names["_"]:
                 names[site_lang] = name
         out[str(day.year)].append([day.isoformat(), flags, names])
-    return out
+    # A holiday that is moved (rather than given a day in lieu) leaves its own date: one row
+    # replaces another, so it is no extra row.
+    for day in plain or ():
+        if day.year in years and day not in runs["_"]:
+            added[day.year] -= 1
+    workdays = sorted(d.isoformat() for d in getattr(runs["_"], "weekend_workdays", ()) if d.year in years)
+    return {
+        "rows": out,
+        "weekend": {str(y): weekend_of(runs["_"], y) for y in years},
+        "workdays": workdays,
+        "lieu": {str(y): n for y, n in added.items() if n > 0},
+    }
 
 
 def export_others(cc, subdiv, years, langs, categories, public_dates):
@@ -103,12 +137,13 @@ def export_country(cc, subdivs, years):
         code = pick_language(site_lang, supported, default)
         if code:
             langs[site_lang] = code
-    regions = {"": export_region(cc, None, years, langs)}
+    exported = {"": export_region(cc, None, years, langs)}
     for sd in subdivs:
         try:
-            regions[sd] = export_region(cc, sd, years, langs)
+            exported[sd] = export_region(cc, sd, years, langs)
         except Exception as err:  # one odd subdivision must not sink the country
             print(f"skip {cc}-{sd}: {err}", file=sys.stderr)
+    regions = {sd: region["rows"] for sd, region in exported.items()}
     categories = [c for c in getattr(probe, "supported_categories", ()) if c not in NOT_A_DAY_OFF]
     others = {}
     for sd, region in (regions.items() if categories else ()):
@@ -121,10 +156,19 @@ def export_country(cc, subdivs, years):
         have = region_names.get(code, "")
         if code in regions and (not have or (len(have) <= 3 and len(alias) > len(have))):
             region_names[code] = alias
+    weekend = exported[""]["weekend"][str(years[-2])]  # the country's weekend, in the last page year
+    weekends = {}  # only where a region or a year differs from that
+    for sd, region in exported.items():
+        differs = {y: w for y, w in region["weekend"].items() if w != weekend}
+        if differs:
+            weekends[sd] = differs
     return {
         "code": cc,
         "regionNames": region_names,
-        "weekend": sorted(getattr(probe, "weekend", {5, 6})),
+        "weekend": weekend,
+        "weekends": weekends,
+        "workdays": {sd: region["workdays"] for sd, region in exported.items() if region["workdays"]},
+        "lieu": {sd: region["lieu"] for sd, region in exported.items() if region["lieu"]},
         "defaultLang": (default or "").split("_")[0],
         "nameLangs": sorted(langs),
         "regions": regions,
@@ -148,6 +192,13 @@ def validate(exported, years):
     empty = [cc for cc, c in exported.items() if not any(c["regions"][""].values())]
     if len(empty) > 10:
         problems.append(f"{len(empty)} countries have no holidays at all")
+    # Years the source does not cover yet get no page; a sudden wave of them means broken data.
+    gaps = [f"{cc} {y}" for cc, c in exported.items() if cc not in empty
+            for y in years if not c["regions"][""].get(str(y))]
+    if gaps:
+        print(f"no data yet (these get no page): {', '.join(gaps)}", file=sys.stderr)
+    if len({g.split()[0] for g in gaps}) > 25:
+        problems.append(f"{len(gaps)} country years have no holidays")
     return problems
 
 

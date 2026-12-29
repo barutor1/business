@@ -115,5 +115,8 @@
  "yr_title@at": "Feiertage und Fenstertage {year}: {region}",
  "yr_desc@at": "{region} {year}: Feiertage ({n}), lange Wochenenden ({lw}) und die besten Fenstertage. Mit {b} Urlaubstagen bis zu {d} Tage frei. Kostenloser Kalender, Excel-Urlaubsplaner und iCal.",
  "h_bridges@at": "Fenstertage {year}",
- "bridges_none@at": "In diesem Jahr gibt es keine lohnenden Fenstertage."
+ "bridges_none@at": "In diesem Jahr gibt es keine lohnenden Fenstertage.",
+ "st_lieu": "Ersatztage",
+ "crumbs": "Navigationspfad",
+ "err_load": "Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal."
 }

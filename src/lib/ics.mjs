@@ -1,7 +1,7 @@
 // Minimal RFC 5545 writer for all-day events. Output is deterministic (no build timestamps).
 import { toDay, fromDay } from './dates.mjs';
 
-const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n?|\n/g, '\\n');
 const compact = (iso) => iso.replace(/-/g, '');
 
 /** Fold a content line to 75 octets, never splitting a UTF-8 character. */

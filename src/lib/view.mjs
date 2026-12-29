@@ -24,14 +24,15 @@ export const weekdayNames = (locale, style = 'long') =>
 /** "Thu 6 – Sun 9 May"; the year is shown only when the range leaves `year`. */
 export function fmtRange(locale, from, to, year) {
   const outside = +from.slice(0, 4) !== year || +to.slice(0, 4) !== year;
-  return fmt(locale, outside ? { ...SHORT, year: 'numeric' } : SHORT).formatRange(at(from), at(to));
+  const f = fmt(locale, outside ? { ...SHORT, year: 'numeric' } : SHORT);
+  return f.formatRange ? f.formatRange(at(from), at(to)) : `${f.format(at(from))} – ${f.format(at(to))}`; // older browsers
 }
 
 /** Leave days as text, with runs of consecutive dates collapsed into ranges. */
 export function fmtLeave(locale, leave, year) {
   const runs = [];
   for (const iso of leave) {
-    const last = runs.at(-1);
+    const last = runs[runs.length - 1];
     if (last && toDay(iso) - toDay(last[1]) === 1) last[1] = iso;
     else runs.push([iso, iso]);
   }

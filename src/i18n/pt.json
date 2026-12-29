@@ -108,5 +108,8 @@
  "source": "Código-fonte",
  "plan_note": "O planeador só sugere pausas que incluem um feriado. Os dias de férias que não utiliza ficam ao seu critério.",
  "h_other": "Dias de descanso só para alguns em {year}",
- "other_intro": "Estes dias só são de descanso para uma parte da população (consoante o município, o setor, o empregador ou a religião) ou apenas durante parte do dia. Não entram nos números nem nos planos desta página."
+ "other_intro": "Estes dias só são de descanso para uma parte da população (consoante o município, o setor, o empregador ou a religião) ou apenas durante parte do dia. Não entram nos números nem nos planos desta página.",
+ "st_lieu": "dias de compensação",
+ "crumbs": "Caminho de navegação",
+ "err_load": "Ocorreu um erro. Recarregue a página e tente novamente."
 }

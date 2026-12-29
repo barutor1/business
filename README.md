@@ -1,7 +1,7 @@
 # Long Weekend Atlas
 
-Public holidays, long weekends, bridge days and an exact leave planner for 250 countries and
-their regions, in ten languages, with a free JSON API and calendar feeds. A static site that
+Public holidays, long weekends, bridge days and an exact leave planner for almost 250 countries
+and their regions, in ten languages, with a free JSON API and calendar feeds. A static site that
 rebuilds and republishes itself; nobody has to touch it.
 
 **Site:** https://barutor1.github.io/business/
@@ -18,7 +18,9 @@ rebuilds and republishes itself; nobody has to touch it.
    the run in `status.json`, re-enables its own schedule (GitHub pauses schedules in
    repositories that look idle) and reports changed pages to search engines through IndexNow.
 
-The years on the site follow the calendar: the current year and the two after it.
+The years on the site follow the calendar: every year from 2026 to two years ahead, eight at
+most. When a year leaves that range, its addresses lead on to the country page. A year the
+holiday data does not cover yet gets its pages as soon as it does.
 
 Two things keep it safe to leave alone. The holiday data is the only outside code, and it runs
 as a separate user without credentials, on a copy of the code; the publish step treats what it
@@ -32,8 +34,12 @@ remembers every address handed out, whatever later data calls the place.
 - **Getting paid:** put a payment or donation link in `site.config.json` (`support.url`), a
   GitHub Sponsors user name (`support.sponsors`), or both. The support box and its menu link
   appear on every page at the next build. They stay hidden while both are empty.
-- **Optional:** `siteUrl` for a custom domain, `verification.google` for Google Search Console,
-  `contact` for the details that many countries require on a site that takes money.
+- **Search engines:** changed pages are reported to Bing, Yandex and others on every run. Google
+  learns about a site from links or from Search Console: add the site there, put the code it
+  gives you in `verification.google` and submit `sitemap.xml`. (At a `github.io/<repository>`
+  address `robots.txt` is not read, so nothing else announces the sitemap.)
+- **Optional:** `siteUrl` for a custom domain, `contact` for the details that many countries
+  require on a site that takes money.
 
 ## Working on it
 

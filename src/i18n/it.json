@@ -108,5 +108,8 @@
  "source": "Codice sorgente",
  "plan_note": "Il planner propone solo pause che includono una festività. I giorni di ferie non utilizzati restano a tua disposizione.",
  "h_other": "Giorni festivi solo per alcuni {year}",
- "other_intro": "Questi giorni sono festivi solo per una parte della popolazione (a seconda del comune, del settore, del datore di lavoro o della religione) o solo per una parte della giornata. Non sono inclusi nei numeri e nei piani di questa pagina."
+ "other_intro": "Questi giorni sono festivi solo per una parte della popolazione (a seconda del comune, del settore, del datore di lavoro o della religione) o solo per una parte della giornata. Non sono inclusi nei numeri e nei piani di questa pagina.",
+ "st_lieu": "giorni sostitutivi",
+ "crumbs": "Percorso di navigazione",
+ "err_load": "Qualcosa è andato storto. Ricarica la pagina e riprova."
 }

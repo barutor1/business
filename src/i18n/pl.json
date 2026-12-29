@@ -108,5 +108,8 @@
  "source": "Kod źródłowy",
  "plan_note": "Planer proponuje tylko przerwy obejmujące dzień wolny od pracy. Niewykorzystane dni urlopu możesz rozplanować dowolnie.",
  "h_other": "Dni wolne tylko dla niektórych w {year} r.",
- "other_intro": "Te dni są wolne tylko dla części osób (zależnie od gminy, branży, pracodawcy lub wyznania) albo tylko przez część dnia. Nie są uwzględnione w liczbach i planach na tej stronie."
+ "other_intro": "Te dni są wolne tylko dla części osób (zależnie od gminy, branży, pracodawcy lub wyznania) albo tylko przez część dnia. Nie są uwzględnione w liczbach i planach na tej stronie.",
+ "st_lieu": "dni wolne w zamian",
+ "crumbs": "Ścieżka nawigacji",
+ "err_load": "Coś poszło nie tak. Odśwież stronę i spróbuj ponownie."
 }

@@ -108,5 +108,8 @@
  "source": "Broncode",
  "plan_note": "De planner stelt alleen vakanties voor waarin een feestdag valt. Verlofdagen die overblijven, kun je vrij inplannen.",
  "h_other": "Niet voor iedereen vrij {year}",
- "other_intro": "Deze dagen zijn maar voor een deel van de mensen vrij (afhankelijk van gemeente, sector, werkgever of geloof) of alleen een deel van de dag. Ze tellen niet mee in de cijfers en plannen op deze pagina."
+ "other_intro": "Deze dagen zijn maar voor een deel van de mensen vrij (afhankelijk van gemeente, sector, werkgever of geloof) of alleen een deel van de dag. Ze tellen niet mee in de cijfers en plannen op deze pagina.",
+ "st_lieu": "vervangende dagen",
+ "crumbs": "Kruimelpad",
+ "err_load": "Er ging iets mis. Laad de pagina opnieuw en probeer het nog eens."
 }

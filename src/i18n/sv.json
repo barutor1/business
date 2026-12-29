@@ -108,5 +108,8 @@
  "source": "Källkod",
  "plan_note": "Planeraren föreslår bara ledigheter som innehåller en helgdag. Semesterdagar som inte används kan du lägga när du vill.",
  "h_other": "Lediga dagar som inte gäller alla {year}",
- "other_intro": "De här dagarna är lediga bara för en del (beroende på kommun, bransch, arbetsgivare eller religion) eller bara en del av dagen. De räknas inte med i siffrorna och planerna på den här sidan."
+ "other_intro": "De här dagarna är lediga bara för en del (beroende på kommun, bransch, arbetsgivare eller religion) eller bara en del av dagen. De räknas inte med i siffrorna och planerna på den här sidan.",
+ "st_lieu": "ersättningsdagar",
+ "crumbs": "Sökväg",
+ "err_load": "Något gick fel. Ladda om sidan och försök igen."
 }

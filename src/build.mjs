@@ -71,7 +71,14 @@ const cap = (s, locale) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
 // --- data --------------------------------------------------------------------------------------
 const DATA = Object.fromEntries(meta.countries.map((cc) => [cc, json(`build/data/countries/${cc}.json`)]));
-const ALL = meta.countries;
+/** The page years the source has holidays for. A year it does not cover yet gets no page, and
+ *  a country without any holiday (uninhabited islands, holidays suspended) is left out. */
+const yearsOf = (cc, sd) => YEARS.filter((y) => (DATA[cc].regions[sd]?.[y] || []).length > 0);
+const nearestYear = (cc, sd, y) => { const ys = yearsOf(cc, sd); return ys.includes(y) ? y : ys.filter((x) => x < y).at(-1) ?? ys[0]; };
+const ALL = meta.countries.filter((cc) => yearsOf(cc, '').length);
+const LIVE = new Set(ALL);
+/** Weekend weekdays (Monday = 0): a few regions rest on other days than their country. */
+const weekendOf = (cc, sd, year) => DATA[cc].weekends?.[sd]?.[year] || DATA[cc].weekend;
 const display = new Map();
 const cname = (lang, cc) => {
   const key = `${lang}|${cc}`;
@@ -87,12 +94,12 @@ const sname = (cc, sd) => DATA[cc].regionNames?.[sd] || sd;
 const others = (cc, sd, year) => DATA[cc].others?.[sd]?.[year] || [];
 const subdivs = (cc) => Object.keys(DATA[cc].regions).filter(Boolean);
 const sameDates = (a = [], b = []) => a.length === b.length && a.every((h, i) => h[0] === b[i][0]);
-/** Regions whose holidays differ from the national list get their own pages. */
-const OWN = Object.fromEntries(ALL.map((cc) => [cc,
-  subdivs(cc).filter((sd) => YEARS.some((y) => !sameDates(DATA[cc].regions[sd][y], DATA[cc].regions[''][y])))]));
+/** Regions whose holidays or weekend differ from the national ones get their own pages. */
+const OWN = Object.fromEntries(ALL.map((cc) => [cc, subdivs(cc).filter((sd) => yearsOf(cc, sd).length &&
+  YEARS.some((y) => DATA[cc].weekends?.[sd]?.[y] || !sameDates(DATA[cc].regions[sd][y], DATA[cc].regions[''][y])))]));
 
 const COUNTRIES = Object.fromEntries(LANG_LIST.map((l) => [l,
-  l === 'en' ? ALL : [...new Set([...(NATIVE[l] || []), ...COMMON])].filter((cc) => DATA[cc])]));
+  l === 'en' ? ALL : [...new Set([...(NATIVE[l] || []), ...COMMON])].filter((cc) => LIVE.has(cc))]));
 const COUNTRY_SET = Object.fromEntries(LANG_LIST.map((l) => [l, new Set(COUNTRIES[l])]));
 const hasRegions = (lang, cc) => OWN[cc].length > 0 && (lang === 'en' || (NATIVE[lang] || []).includes(cc));
 const hasPage = (lang, cc, sd) => COUNTRY_SET[lang].has(cc) && (!sd || (hasRegions(lang, cc) && OWN[cc].includes(sd)));
@@ -166,26 +173,40 @@ const factCache = new Map();
 function facts(cc, sd, year) {
   const key = `${cc}|${sd}|${year}`;
   if (factCache.has(key)) return factCache.get(key);
-  const c = DATA[cc], reg = c.regions[sd], rows = reg[year] || [], wk = new Set(c.weekend);
+  const c = DATA[cc], reg = c.regions[sd], rows = reg[year] || [], weekend = weekendOf(cc, sd, year), worked = c.workdays?.[sd] || [];
   const around = [...(reg[year - 1] || []), ...rows, ...(reg[year + 1] || [])].map((h) => h[0]);
-  const cal = makeCalendar(year, c.weekend, around);
+  const cal = makeCalendar(year, weekend, around, worked);
+  const inside = (d) => toDay(d) >= cal.start && toDay(d) < cal.start + cal.n;
+  const free = rows.filter((h) => cal.gain[toDay(h[0]) - cal.start]).length; // holiday dates that give a working day off
   const f = {
-    rows, cal,
+    rows, cal, weekend,
     lw: longWeekends(cal), br: bridges(cal), wd: workingDays(cal),
     plans: Object.fromEntries(BUDGETS.map((b) => [b, optimize(cal, b)])),
-    onWeekend: rows.filter((h) => wk.has(dow(toDay(h[0])))).length,
-    nearby: around.filter((d) => +d.slice(0, 4) !== year && toDay(d) >= cal.start && toDay(d) < cal.start + cal.n),
+    onWeekend: rows.length - free,
+    // Days in lieu and swapped days are rows of the table, but no public holidays of their own.
+    lieu: Math.min(c.lieu?.[sd]?.[year] || 0, free),
+    nearby: around.filter((d) => +d.slice(0, 4) !== year && inside(d)),
+    worked: worked.filter(inside), // weekend days that are worked
   };
+  f.count = rows.length - f.lieu;
   f.working = f.wd.reduce((a, m) => a + m.working, 0);
   factCache.set(key, f);
   return f;
 }
-/** Holiday name for a page language, plus the local name when that is something else. */
+/**
+ * Holiday name for a page language, plus the local name when that is something else.
+ * `plang` and `slang` say which language a name is in when it is not the page's.
+ */
 function hname(cc, h, lang) {
-  const n = h[2], base = lang.split('-')[0];
-  const primary = n[base] || (DATA[cc].defaultLang === base ? n._ : '') || n.en || n._;
-  return { primary, secondary: n._ !== primary ? n._ : '' };
+  const n = h[2], base = lang.split('-')[0], c = DATA[cc];
+  // The export stores a translation only when it differs from the local name.
+  const own = n[base] || (c.defaultLang === base || c.nameLangs.includes(base) ? n._ : '');
+  const primary = own || n.en || n._;
+  const other = (code) => (code && code !== base ? code : '');
+  return { primary, plang: own ? '' : other(n.en ? 'en' : c.defaultLang),
+    secondary: n._ !== primary ? n._ : '', slang: other(c.defaultLang) };
 }
+const nameTag = (tag, text, code, cls = '') => `<${tag}${cls ? ` class="${cls}"` : ''}${code ? ` lang="${esc(code)}"` : ''}>${esc(text)}</${tag}>`;
 
 // --- page shell ----------------------------------------------------------------------------------
 const pages = []; // { rel, alts } for the sitemap
@@ -205,7 +226,7 @@ function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = tr
   const t = (k, v) => tr(lang, k, v, cc), L = LANGS[lang];
   alts = alts || [[lang, rel]];
   const xdef = (alts.find(([l]) => l === 'en') || alts[0])[1];
-  const altOf = Object.fromEntries(alts);
+  const altOf = Object.fromEntries(alts), english = lang === 'en' ? '' : ' hreflang="en"'; // About and API exist in English only
   const ld = crumbs && { '@context': 'https://schema.org', '@type': 'BreadcrumbList',
     itemListElement: crumbs.map(([name, to], i) => ({ '@type': 'ListItem', position: i + 1, name, ...(to ? { item: abs(to) } : {}) })) };
   const html = `<!doctype html><html lang="${L.tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
@@ -220,11 +241,11 @@ function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = tr
     (ld ? `<script type="application/ld+json">${jsonScript(ld)}</script>` : '') +
     `</head><body><a class="skip" href="#main">${esc(t('skip'))}</a><div class="wrap"><header class="top">` +
     `<a class="brand" href="${href(pHome(lang))}">${esc(cfg.brand)}</a>` +
-    `<nav class="main"><a href="${href(pHome(lang))}#all">${esc(t('nav_countries'))}</a><a href="${href('en/about/')}">${esc(t('nav_about'))}</a>` +
-    `<a href="${href('en/api/')}">${esc(t('nav_api'))}</a>${supported ? `<a href="#support">${esc(t('nav_support'))}</a>` : ''}</nav>` +
-    `<details class="lang"><summary aria-label="${esc(t('language'))}">${esc(L.label)}</summary><div>${
+    `<nav class="main" aria-label="${esc(cfg.brand)}"><a href="${href(pHome(lang))}#all">${esc(t('nav_countries'))}</a><a href="${href('en/about/')}"${english}>${esc(t('nav_about'))}</a>` +
+    `<a href="${href('en/api/')}"${english}>${esc(t('nav_api'))}</a>${supported ? `<a href="#support">${esc(t('nav_support'))}</a>` : ''}</nav>` +
+    `<details class="lang"><summary><span class="vh">${esc(t('language'))}${esc(t('colon'))} </span>${esc(L.label)}</summary><div>${
       LANG_LIST.filter((l) => l !== lang).map((l) => `<a href="${href(altOf[l] || pHome(l))}" hreflang="${LANGS[l].tag}" lang="${LANGS[l].tag}">${esc(LANGS[l].label)}</a>`).join('')}</div></details>` +
-    `</header><main id="main">${crumbs ? `<nav class="crumbs">${crumbs.map(([name, to]) => (to ? `<a href="${href(to)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`)).join(' › ')}</nav>` : ''}` +
+    `</header><main id="main">${crumbs ? `<nav class="crumbs" aria-label="${esc(t('crumbs'))}">${crumbs.map(([name, to]) => (to ? `<a href="${href(to)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`)).join(' › ')}</nav>` : ''}` +
     `${body}${supportBox(t)}</main><footer><p>${esc(t('disclaimer'))}</p><p>${esc(t('footer_privacy'))} ` +
     `<a href="https://github.com/vacanza/holidays" rel="noopener">${esc(t('footer_data'))}</a> v${esc(meta.holidaysVersion)}` +
     `${SOURCE ? ` · <a href="${esc(SOURCE)}" rel="noopener">${esc(t('source'))}</a>` : ''}</p></footer></div>` +
@@ -239,16 +260,18 @@ function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = tr
 function calendarHtml(locale, cc, lang, year, f) {
   let first = 0; // 0 = Monday … 6 = Sunday
   try { const l = new Intl.Locale('und', { region: cc }); first = (((l.getWeekInfo?.() ?? l.weekInfo)?.firstDay ?? 1) + 6) % 7; } catch { /* keep Monday */ }
-  const wk = new Set(DATA[cc].weekend), hol = new Map(f.rows.map((h) => [h[0], h]));
-  const names = weekdayNames(locale, 'narrow'), head = Array.from({ length: 7 }, (_, i) => `<th>${esc(names[(first + i) % 7])}</th>`).join('');
+  const wk = new Set(f.weekend), worked = new Set(f.worked), hol = new Map(f.rows.map((h) => [h[0], h]));
+  const names = weekdayNames(locale, 'narrow'), full = weekdayNames(locale);
+  const head = Array.from({ length: 7 }, (_, i) => `<th><abbr title="${esc(full[(first + i) % 7])}">${esc(names[(first + i) % 7])}</abbr></th>`).join('');
   let out = '';
   for (let m = 1; m <= 12; m++) {
     const mm = String(m).padStart(2, '0'), lead = (dow(toDay(`${year}-${mm}-01`)) - first + 7) % 7, last = daysInMonth(year, m);
     let cells = lead ? `<td colspan="${lead}"></td>` : '';
     for (let d = 1; d <= last; d++) {
       const iso = `${year}-${mm}-${String(d).padStart(2, '0')}`, h = hol.get(iso);
-      const cls = h ? 'h' : wk.has(dow(toDay(iso))) ? 'w' : '';
-      cells += `<td${cls ? ` class="${cls}"` : ''}${h ? ` title="${esc(hname(cc, h, lang).primary)}"` : ''}>${d}</td>`;
+      const cls = h ? 'h' : wk.has(dow(toDay(iso))) && !worked.has(iso) ? 'w' : '';
+      const name = h && esc(hname(cc, h, lang).primary); // in the cell too: a title alone is out of reach for touch and screen readers
+      cells += `<td${cls ? ` class="${cls}"` : ''}${h ? ` title="${name}"` : ''}>${d}${h ? `<span class="vh"> ${name}</span>` : ''}</td>`;
       if ((lead + d) % 7 === 0 && d < last) cells += '</tr><tr>';
     }
     out += `<table data-m="${m}"><caption>${esc(monthName(locale, year, m))}</caption><thead><tr>${head}</tr></thead><tbody><tr>${cells}</tr></tbody></table>`;
@@ -257,28 +280,27 @@ function calendarHtml(locale, cc, lang, year, f) {
 }
 const table = (head, rows, cls = '') => `<div class="tbl${cls}"><table>${head}<tbody>${rows}</tbody></table></div>`;
 const regionLinks = (lang, cc, year, current) => OWN[cc].map((sd) => (sd === current
-  ? `<li><b>${esc(sname(cc, sd))}</b></li>` : `<li><a href="${href(pYear(lang, cc, sd, year))}">${esc(sname(cc, sd))}</a></li>`)).join('');
+  ? `<li><b>${esc(sname(cc, sd))}</b></li>` : `<li><a href="${href(pYear(lang, cc, sd, nearestYear(cc, sd, year)))}">${esc(sname(cc, sd))}</a></li>`)).join('');
 
 // --- year page -----------------------------------------------------------------------------------
 function yearPage(lang, cc, sd, year) {
   const t = (k, v) => tr(lang, k, v, cc), locale = localeFor(lang, cc), f = facts(cc, sd, year);
   const country = cname(lang, cc), region = sd ? `${sname(cc, sd)}, ${country}` : country;
-  const plan = f.plans[HEADLINE], n = f.rows.length;
+  const plan = f.plans[HEADLINE], n = f.count, years = yearsOf(cc, sd);
   const vars = { region, year, n, lw: f.lw.length, b: HEADLINE, d: plan.daysOff, wd: n - f.onWeekend, we: f.onWeekend, w: f.working };
   const labels = { col_period: t('col_period'), col_daysoff: t('col_daysoff'), col_leave: t('col_leave'), col_takeoff: t('col_takeoff') };
-  const wk = new Set(DATA[cc].weekend);
   const best = Math.max(0, ...f.br.map((b) => b.eff));
 
   const holidayRows = f.rows.map((h) => {
-    const { primary, secondary } = hname(cc, h, lang);
-    return `<tr${wk.has(dow(toDay(h[0]))) ? ' class="we"' : ''}><td class="d">${esc(fmtLong(locale, h[0]))}</td><td>${esc(fmtWeekday(locale, h[0]))}</td><td><b>${esc(primary)}</b>${
+    const { primary, plang, secondary, slang } = hname(cc, h, lang);
+    return `<tr${f.cal.gain[toDay(h[0]) - f.cal.start] ? '' : ' class="we"'}><td class="d">${esc(fmtLong(locale, h[0]))}</td><td>${esc(fmtWeekday(locale, h[0]))}</td><td>${nameTag('b', primary, plang)}${
       h[1] & 1 ? ` <span class="tag">≈ ${esc(t('tag_tentative'))}</span>` : ''}${h[1] & 2 ? ` <span class="tag">${esc(t('tag_observed'))}</span>` : ''}${
-      secondary ? `<small class="alt">${esc(secondary)}</small>` : ''}</td></tr>`;
+      secondary ? nameTag('small', secondary, slang, 'alt') : ''}</td></tr>`;
   }).join('');
   const otherRows = others(cc, sd, year).map((h) => {
-    const { primary, secondary } = hname(cc, [h[0], 0, h[1]], lang);
-    return `<tr><td class="d">${esc(fmtLong(locale, h[0]))}</td><td>${esc(fmtWeekday(locale, h[0]))}</td><td>${esc(primary)}${
-      secondary ? `<small class="alt">${esc(secondary)}</small>` : ''}</td></tr>`;
+    const { primary, plang, secondary, slang } = hname(cc, [h[0], 0, h[1]], lang);
+    return `<tr><td class="d">${esc(fmtLong(locale, h[0]))}</td><td>${esc(fmtWeekday(locale, h[0]))}</td><td>${nameTag('span', primary, plang)}${
+      secondary ? nameTag('small', secondary, slang, 'alt') : ''}</td></tr>`;
   }).join('');
   const planRows = BUDGETS.map((b) => {
     const p = f.plans[b];
@@ -287,14 +309,14 @@ function yearPage(lang, cc, sd, year) {
   }).join('');
   const total = f.wd.reduce((a, m) => ({ days: a.days + m.days, weekend: a.weekend + m.weekend, holidays: a.holidays + m.holidays, working: a.working + m.working }),
     { days: 0, weekend: 0, holidays: 0, working: 0 });
-  const workRows = f.wd.map((m) => `<tr><td>${esc(cap(monthName(locale, year, m.month), locale))}</td><td class="n">${m.days}</td><td class="n">${m.weekend}</td><td class="n">${m.holidays}</td><td class="n">${m.working}</td></tr>`).join('') +
-    `<tr class="sum"><td>${esc(t('total'))}</td><td class="n">${total.days}</td><td class="n">${total.weekend}</td><td class="n">${total.holidays}</td><td class="n">${total.working}</td></tr>`;
+  const workRows = f.wd.map((m) => `<tr><th scope="row">${esc(cap(monthName(locale, year, m.month), locale))}</th><td class="n">${m.days}</td><td class="n">${m.weekend}</td><td class="n">${m.holidays}</td><td class="n">${m.working}</td></tr>`).join('') +
+    `<tr class="sum"><th scope="row">${esc(t('total'))}</th><td class="n">${total.days}</td><td class="n">${total.weekend}</td><td class="n">${total.holidays}</td><td class="n">${total.working}</td></tr>`;
   const stat = (label, value) => `<div class="stat"><span>${esc(cap(label, locale))}</span><b>${value}</b></div>`;
-  const feed = `${SITE}/ics/${SAFE[cc][sd]}.ics`;
+  const feed = `${SITE}/ics/${lang === 'en' ? '' : `${lang}/`}${SAFE[cc][sd]}.ics`; // holiday names in the page's language
   const showRegions = hasRegions(lang, cc);
 
   const body = `<h1>${esc(t('yr_title', vars))}</h1>` +
-    `<p class="lead">${esc(t('yr_sum', vars))}${plan.daysOff ? ` ${esc(t('yr_sum_plan', vars))}` : ''} ${esc(t('yr_sum_work', vars))}</p>` +
+    `<p class="lead">${esc(t('yr_sum', vars))}${f.lieu ? ` ${esc(cap(t('st_lieu'), locale))}${esc(t('colon'))} ${f.lieu}.` : ''}${plan.daysOff ? ` ${esc(t('yr_sum_plan', vars))}` : ''} ${esc(t('yr_sum_work', vars))}</p>` +
     `<div class="stats">${stat(t('st_hol'), n)}${stat(t('st_lw'), f.lw.length)}${stat(t('st_plan', vars), plan.daysOff)}${stat(t('st_wd'), f.working)}</div>` +
     (!sd && showRegions ? `<p class="note">${esc(t('regions_note'))} <a href="#regions">${esc(t('hub_regions'))}</a></p>` : '') +
     `<section id="holidays"><h2>${esc(t('h_holidays', vars))}</h2>${table(`<thead><tr><th>${esc(t('col_date'))}</th><th>${esc(t('col_day'))}</th><th>${esc(t('col_holiday'))}</th></tr></thead>`, holidayRows)}${
@@ -307,34 +329,41 @@ function yearPage(lang, cc, sd, year) {
     `<section id="plan"><h2>${esc(t('h_plan', vars))}</h2><p>${esc(t('plan_intro'))}</p>` +
     `<form class="plan" id="planner"><label>${esc(t('plan_budget'))}<input name="days" type="number" min="1" max="40" value="${HEADLINE}" inputmode="numeric" required></label>` +
     `<label>${esc(t('plan_minlen'))}<select name="min">${MIN_LENGTHS.map((x) => `<option value="${x}"${x === 4 ? ' selected' : ''}>${esc(t('plan_days', { n: x }))}</option>`).join('')}</select></label>` +
-    `<button class="primary">${esc(t('plan_btn'))}</button></form><div id="plan-out" aria-live="polite"></div><p class="hint">${esc(t('plan_note'))}</p>` +
+    `<button class="primary">${esc(t('plan_btn'))}</button></form><div id="plan-out" aria-live="polite" data-err="${esc(t('err_load'))}"></div><p class="hint">${esc(t('plan_note'))}</p>` +
     `<h3>${esc(t('plan_typical'))}</h3>${table(`<thead><tr><th class="n">${esc(t('col_leave'))}</th><th class="n">${esc(t('col_daysoff'))}</th><th>${esc(t('col_breaks'))}</th></tr></thead>`, planRows)}</section>` +
     `<section id="calendar"><h2>${esc(t('h_cal', vars))}</h2><p class="legend"><span><i class="h"></i>${esc(t('legend_holiday'))}</span><span><i class="w"></i>${esc(t('legend_weekend'))}</span>` +
     `<span><i class="l"></i>${esc(t('legend_leave'))}</span><span><i class="b"></i>${esc(t('legend_break'))}</span></p><div class="cal" id="cal">${calendarHtml(locale, cc, lang, year, f)}</div></section>` +
     `<section id="working-days"><h2>${esc(t('h_work', vars))}</h2>${table(`<thead><tr><th>${esc(t('col_month'))}</th><th class="n">${esc(t('col_days'))}</th><th class="n">${esc(t('col_weekends'))}</th><th class="n">${esc(t('col_hol'))}</th><th class="n">${esc(t('col_work'))}</th></tr></thead>`, workRows)}</section>` +
     `<section id="downloads"><h2>${esc(t('h_dl'))}</h2><p class="buttons"><button data-dl="ics">${esc(t('dl_ics'))}</button><button data-dl="xlsx">${esc(t('dl_xlsx'))}</button>` +
-    `<button data-dl="csv">${esc(t('dl_csv'))}</button><button data-dl="print">${esc(t('dl_print'))}</button></p>` +
+    `<button data-dl="csv">${esc(t('dl_csv'))}</button><button data-dl="print">${esc(t('dl_print'))}</button></p><p class="hint" id="dl-msg" role="status"></p>` +
     `<p><a href="${feed.replace(/^https?:/, 'webcal:')}">${esc(t('dl_sub'))}</a><br><code>${esc(feed)}</code></p><p class="hint">${esc(t('dl_hint'))}</p></section>` +
-    `<nav class="more"><h2>${esc(t('other_years'))}</h2><ul class="grid">${YEARS.map((y) => (y === year ? `<li><b>${y}</b></li>` : `<li><a href="${href(pYear(lang, cc, sd, y))}">${esc(region)} ${y}</a></li>`)).join('')}</ul>` +
-    (showRegions ? `<h2 id="regions">${esc(t('other_regions', { country }))}</h2><ul class="grid">${sd ? `<li><a href="${href(pYear(lang, cc, '', year))}">${esc(t('whole_country'))}</a></li>` : ''}${regionLinks(lang, cc, year, sd)}</ul>` : '') + '</nav>';
+    `<nav class="more" aria-labelledby="more-h"><h2 id="more-h">${esc(t('other_years'))}</h2><ul class="grid">${years.map((y) => (y === year ? `<li><b>${y}</b></li>` : `<li><a href="${href(pYear(lang, cc, sd, y))}">${esc(region)} ${y}</a></li>`)).join('')}</ul>` +
+    (showRegions ? `<h2 id="regions">${esc(t('other_regions', { country }))}</h2><ul class="grid">${sd ? `<li><a href="${href(pYear(lang, cc, '', nearestYear(cc, '', year)))}">${esc(t('whole_country'))}</a></li>` : ''}${regionLinks(lang, cc, year, sd)}</ul>` : '') + '</nav>';
 
   page({
     lang, cc, rel: pYear(lang, cc, sd, year), body,
     alts: LANG_LIST.filter((l) => hasPage(l, cc, sd)).map((l) => [l, pYear(l, cc, sd, year)]),
     title: t('yr_title', vars), desc: t('yr_desc', vars),
     crumbs: [[t('nav_countries'), pHome(lang)], [country, pHub(lang, cc)], ...(sd ? [[sname(cc, sd), pYear(lang, cc, sd, year)]] : []), [String(year)]],
-    data: { y: year, loc: locale, lang, v: variant(lang, cc), w: DATA[cc].weekend, id: SAFE[cc][sd], title: region,
-      h: f.rows.map((h) => [h[0], hname(cc, h, lang).primary]), x: f.nearby },
+    data: { y: year, loc: locale, lang, v: variant(lang, cc), w: f.weekend, id: SAFE[cc][sd], title: region,
+      h: f.rows.map((h) => [h[0], hname(cc, h, lang).primary]), x: f.nearby, ...(f.worked.length ? { k: f.worked } : {}) },
   });
+}
+
+/** The address of a year that is no longer kept leads on to the country page instead of ending in "not found". */
+function retiredPage(lang, cc, sd, year) {
+  const to = pHub(lang, cc), title = tr(lang, 'hub_title', { region: cname(lang, cc), y1: Y1, y2: Y2 }, cc);
+  put(`${pYear(lang, cc, sd, year)}index.html`, `<!doctype html><html lang="${LANGS[lang].tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+    `<title>${esc(title)}</title><link rel="canonical" href="${abs(to)}"><meta http-equiv="refresh" content="0;url=${href(to)}"></head><body><h1><a href="${href(to)}">${esc(title)}</a></h1></body></html>`);
 }
 
 // --- country page --------------------------------------------------------------------------------
 function hubPage(lang, cc) {
   const t = (k, v) => tr(lang, k, v, cc), locale = localeFor(lang, cc), country = cname(lang, cc);
   const vars = { region: country, y1: Y1, y2: Y2 };
-  const cards = YEARS.map((y) => {
+  const cards = yearsOf(cc, '').map((y) => {
     const f = facts(cc, '', y);
-    return `<li><a href="${href(pYear(lang, cc, '', y))}"><b>${y}</b><span>${esc(cap(t('st_hol'), locale))}${esc(t('colon'))} ${f.rows.length} · ${esc(cap(t('st_lw'), locale))}${esc(t('colon'))} ${f.lw.length} · ${esc(cap(t('st_wd'), locale))}${esc(t('colon'))} ${f.working}</span></a></li>`;
+    return `<li><a href="${href(pYear(lang, cc, '', y))}"><b>${y}</b><span>${esc(cap(t('st_hol'), locale))}${esc(t('colon'))} ${f.count} · ${esc(cap(t('st_lw'), locale))}${esc(t('colon'))} ${f.lw.length} · ${esc(cap(t('st_wd'), locale))}${esc(t('colon'))} ${f.working}</span></a></li>`;
   }).join('');
   const same = subdivs(cc).filter((sd) => !OWN[cc].includes(sd)).map((sd) => sname(cc, sd));
   let regions = '';
@@ -370,7 +399,7 @@ function homeBody(lang) {
     `<h2>${esc(t('home_how_h'))}</h2><ol class="how"><li>${esc(t('home_how_1', { n: ALL.length }))}</li><li>${esc(t('home_how_2'))}</li><li>${esc(t('home_how_3'))}</li></ol>`;
 }
 function homePage(lang) {
-  const t = (k, v) => tr(lang, k, v), vars = { n: ALL.length, y1: Y1, y2: Y2 };
+  const t = (k, v) => tr(lang, k, v), vars = { n: COUNTRIES[lang].length, y1: Y1, y2: Y2 }; // the countries this language lists
   page({ lang, rel: pHome(lang), alts: LANG_LIST.map((l) => [l, pHome(l)]), body: homeBody(lang),
     title: `${t('home_title', vars)} | ${cfg.brand}`, desc: t('home_desc', vars) });
 }
@@ -383,7 +412,8 @@ function aboutPage() {
 <h2>How the dates are produced</h2>
 <p>Holiday dates come from the open-source <a href="https://github.com/vacanza/holidays" rel="noopener">python-holidays</a> library (version ${esc(meta.holidaysVersion)}), using its “public holiday” category and each country's own weekend days. The site is rebuilt automatically twice a month from the newest release of that library, so corrections and law changes arrive without anyone editing a page.</p>
 <p>Days that are free for some people only (optional days, half days, bank holidays, holidays of one religion or of some municipalities) are listed separately on each year's page. They are never counted as public holidays in the figures and plans.</p>
-<p>Holidays that follow a lunar calendar are announced close to the date in many countries. Those dates are estimates and are marked with ≈. A “day in lieu” is the working day off that replaces a holiday falling on a weekend.</p>
+<p>Holidays that follow a lunar calendar are announced close to the date in many countries. Those dates are estimates and are marked with ≈. A “day in lieu” is the working day off that replaces a holiday falling on a weekend; it is listed with the holidays and counted as a day off, but not as a public holiday of its own.</p>
+<p>Some countries, China and Hungary among them, make a long break out of a holiday by giving an extra day off and working on a Saturday or Sunday instead. Those weekend days count as working days here, and the pages use each region's own weekend where it differs from the rest of the country. A year the data does not cover yet gets no page until it does.</p>
 <h2>How the planning works</h2>
 <ul>
 <li><b>Long weekend:</b> three or more consecutive days off that include a public holiday on a working day and need no leave.</li>
@@ -410,11 +440,13 @@ function apiPage() {
 <p class="lead">Static JSON files and iCalendar feeds for ${ALL.length} countries and their regions. No key, no sign-up, no rate limit beyond fair use, and cross-origin requests are allowed.</p>
 <h2>JSON</h2>
 <p><code>${esc(SITE)}/api/v1/{id}/{year}.json</code></p>
-<p><code>{id}</code> is an ISO country code such as <code>BE</code>, or a region id such as <code>DE-BY</code>. All ids are listed in <a href="${href('api/v1/index.json')}"><code>api/v1/index.json</code></a>. Years ${Y1} to ${Y2} are available; the range moves forward every January.</p>
+<p><code>{id}</code> is an ISO country code such as <code>BE</code>, or a region id such as <code>DE-BY</code>. All ids are listed in <a href="${href('api/v1/index.json')}"><code>api/v1/index.json</code></a>, each with the years it has. Years ${Y1} to ${Y2} are available: a year is added every January and at most ${cfg.maxYears} years are kept. A year the data does not cover yet has no file.</p>
 <pre><code>${esc(sample)}\n …</code></pre>
 <ul>
 <li><code>weekend</code>: ISO weekday numbers, 1 = Monday … 7 = Sunday.</li>
-<li><code>holidays[].tentative</code>: the date is an estimate (lunar calendars). <code>observed</code>: a day in lieu.</li>
+<li><code>holidays[].tentative</code>: the date is an estimate (lunar calendars). <code>observed</code>: a day in lieu, or the day a holiday was moved to.</li>
+<li><code>holiday_count</code>: the public holidays of the year, without the days in lieu that <code>holidays</code> also lists.</li>
+<li><code>working_weekend_days</code>: weekend days that are worked to make up for a day off. They count as working days.</li>
 <li><code>other_days</code>: days that are free for some people only (optional days, half days, bank or religious holidays). They are not part of any figure or plan.</li>
 <li><code>long_weekends</code>: breaks of three or more days that need no leave.</li>
 <li><code>bridge_days</code>: breaks around a holiday, with the working days to take off and the days off gained per leave day.</li>
@@ -422,7 +454,7 @@ function apiPage() {
 <li><code>leave_plans</code>: the best set of breaks for ${BUDGETS.join(', ')} days of leave.</li>
 </ul>
 <h2>Calendar feeds</h2>
-<p><code>${esc(SITE)}/ics/{id}.ics</code> is a subscribable calendar with all holidays from ${Y1 - 1} to ${Y2 + 1}. Subscribe to it in Google Calendar, Outlook or Apple Calendar and it keeps itself up to date.</p>
+<p><code>${esc(SITE)}/ics/{id}.ics</code> is a subscribable calendar with all holidays from ${Y1 - 1} to ${Y2 + 1}, named in English where the data has English names. Subscribe to it in Google Calendar, Outlook or Apple Calendar and it keeps itself up to date. The same feed with names in another language of this site is at <code>/ics/{language}/{id}.ics</code> (for example <code>/ics/de/DE-BY.ics</code>) for the places that have pages in that language.</p>
 <h2>Terms</h2>
 <p>Free to use, also commercially, under the MIT licence of the underlying <a href="https://github.com/vacanza/holidays" rel="noopener">python-holidays</a> data. Provided as is, without warranty. Please cache responses; the files change at most once a month.${supported ? ' If your product depends on this, please consider <a href="#support">supporting the project</a>.' : ''}</p>`;
   page({ lang: 'en', rel: 'en/api/', body, title: `Free public holiday API (JSON and iCal) | ${cfg.brand}`,
@@ -433,11 +465,13 @@ function apiPage() {
 // --- machine-readable outputs ----------------------------------------------------------------------
 const isoWeekday = (d) => d + 1; // Monday = 0 … Sunday = 6  ->  ISO 1 … 7
 function apiDoc(cc, sd, year) {
-  const f = facts(cc, sd, year), c = DATA[cc];
+  const f = facts(cc, sd, year);
   const slim = (b) => ({ from: b.from, to: b.to, days_off: b.len, leave_days: b.leave });
   return {
     id: SAFE[cc][sd], country: cc, subdivision: sd || null, name: sd ? sname(cc, sd) : cname('en', cc), year,
-    weekend: c.weekend.map(isoWeekday),
+    weekend: f.weekend.map(isoWeekday),
+    working_weekend_days: f.worked.filter((d) => +d.slice(0, 4) === year),
+    holiday_count: f.count,
     holidays: f.rows.map((h) => ({ date: h[0], name: h[2]._, ...(h[2].en ? { name_en: h[2].en } : {}), tentative: !!(h[1] & 1), observed: !!(h[1] & 2) })),
     other_days: others(cc, sd, year).map((h) => ({ date: h[0], name: h[1]._, ...(h[1].en ? { name_en: h[1].en } : {}) })),
     long_weekends: f.lw.map((x) => ({ from: x.from, to: x.to, days_off: x.len })),
@@ -449,14 +483,23 @@ function apiDoc(cc, sd, year) {
 }
 function machineOutputs() {
   const index = { version: 1, source: `python-holidays ${meta.holidaysVersion}`, license: 'MIT', years: YEARS, countries: [] };
+  const same = (a, b) => a.join() === b.join();
   for (const cc of ALL) {
-    const c = DATA[cc], feedYears = Object.keys(c.regions['']).map(Number).sort();
-    index.countries.push({ id: cc, name: cname('en', cc), weekend: c.weekend.map(isoWeekday),
-      subdivisions: subdivs(cc).map((sd) => ({ id: SAFE[cc][sd], code: sd, name: sname(cc, sd) })) });
+    const c = DATA[cc], feedYears = Object.keys(c.regions['']).map(Number).sort(), years = yearsOf(cc, '');
+    index.countries.push({ id: cc, name: cname('en', cc), weekend: weekendOf(cc, '', Y2).map(isoWeekday), years,
+      subdivisions: subdivs(cc).map((sd) => ({ id: SAFE[cc][sd], code: sd, name: sname(cc, sd),
+        ...(same(weekendOf(cc, sd, Y2), weekendOf(cc, '', Y2)) ? {} : { weekend: weekendOf(cc, sd, Y2).map(isoWeekday) }),
+        ...(same(yearsOf(cc, sd), years) ? {} : { years: yearsOf(cc, sd) }) })) });
     for (const sd of ['', ...subdivs(cc)]) {
-      for (const y of YEARS) put(`api/v1/${SAFE[cc][sd]}/${y}.json`, JSON.stringify(apiDoc(cc, sd, y)));
-      put(`ics/${SAFE[cc][sd]}.ics`, buildIcs({ name: `${sd ? `${sname(cc, sd)}, ` : ''}${cname('en', cc)}: public holidays`, id: SAFE[cc][sd], year: Y1,
-        holidays: feedYears.flatMap((y) => (c.regions[sd][y] || []).map((h) => ({ date: h[0], name: h[2]._ }))) }));
+      const id = SAFE[cc][sd];
+      for (const y of yearsOf(cc, sd)) put(`api/v1/${id}/${y}.json`, JSON.stringify(apiDoc(cc, sd, y)));
+      // One feed per language that has a page for the place, with the holiday names of that language.
+      for (const l of LANG_LIST) {
+        if (l !== 'en' && !hasPage(l, cc, sd)) continue;
+        const place = `${sd ? `${sname(cc, sd)}, ` : ''}${cname(l, cc)}`;
+        put(`ics/${l === 'en' ? '' : `${l}/`}${id}.ics`, buildIcs({ name: `${place}${tr(l, 'colon')} ${tr(l, 'st_hol', undefined, cc)}`, id, year: Y1,
+          holidays: feedYears.flatMap((y) => (c.regions[sd][y] || []).map((h) => ({ date: h[0], name: hname(cc, h, l).primary }))) }));
+      }
     }
   }
   put('api/v1/index.json', JSON.stringify(index));
@@ -492,7 +535,10 @@ for (const lang of LANG_LIST) {
   homePage(lang);
   for (const cc of COUNTRIES[lang]) {
     hubPage(lang, cc);
-    for (const sd of ['', ...(hasRegions(lang, cc) ? OWN[cc] : [])]) for (const y of YEARS) yearPage(lang, cc, sd, y);
+    for (const sd of ['', ...(hasRegions(lang, cc) ? OWN[cc] : [])]) {
+      for (const y of yearsOf(cc, sd)) yearPage(lang, cc, sd, y);
+      for (let y = cfg.firstYear; y < Y1; y++) retiredPage(lang, cc, sd, y);
+    }
   }
 }
 aboutPage();

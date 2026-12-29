@@ -126,5 +126,8 @@
  "hub_desc@feriados": "{region}: feriados, fines de semana largos, puentes y días laborables de {y1} a {y2}. Calendario gratis y planificador de vacaciones.",
  "hub_same@feriados": "Los mismos feriados que en todo el país",
  "bridges_intro@feriados": "Días laborables junto a un feriado. Pídelos y un descanso corto se convierte en uno largo.",
- "col_hol@feriados": "Feriados en días laborables"
+ "col_hol@feriados": "Feriados en días laborables",
+ "st_lieu": "días sustitutivos",
+ "crumbs": "Ruta de navegación",
+ "err_load": "Algo ha fallado. Recarga la página y vuelve a intentarlo."
 }

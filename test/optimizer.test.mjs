@@ -108,3 +108,24 @@ test('plans only use breaks that include a public holiday on a working day', () 
   assert.equal(optimize(makeCalendar(2027, [5, 6], []), 25).daysOff, 0); // no holidays, nothing to plan around
   assert.equal(optimize(makeCalendar(2027, [5, 6], ['2027-05-01']), 25).daysOff, 0); // a Saturday holiday gains nothing
 });
+
+test('a weekend day that is worked is a working day', () => {
+  // 1 January 2026 is a Thursday. Friday 2 January is given off and worked back on Sunday 4 January.
+  const cal = makeCalendar(2026, [5, 6], ['2026-01-01', '2026-01-02'], ['2026-01-04']);
+  const lw = longWeekends(cal).find((x) => x.from === '2026-01-01');
+  assert.deepEqual(lw, { from: '2026-01-01', to: '2026-01-03', len: 3 }); // not four days: Sunday is worked
+  const january = workingDays(cal)[0];
+  assert.deepEqual([january.weekend, january.holidays, january.working], [8, 2, 21]);
+  assert.equal(workingDays(makeCalendar(2026, [5, 6], ['2026-01-01', '2026-01-02']))[0].working, 20);
+  for (const b of [...bridges(cal), ...optimize(cal, 10).breaks]) { // a break through that Sunday has to pay for it
+    if (b.from <= '2026-01-04' && b.to >= '2026-01-04') assert.ok(b.leave.includes('2026-01-04'));
+  }
+});
+
+test('a break across New Year belongs to the year whose holiday makes it', () => {
+  // Friday 31 December 2027 is a day off, Saturday 1 January 2028 a holiday at the weekend.
+  const days = ['2027-12-31', '2028-01-01'];
+  const of = (year) => longWeekends(makeCalendar(year, [5, 6], days)).filter((x) => x.from === '2027-12-31');
+  assert.deepEqual(of(2027), [{ from: '2027-12-31', to: '2028-01-02', len: 3 }]);
+  assert.deepEqual(of(2028), []);
+});

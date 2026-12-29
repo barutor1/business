@@ -109,5 +109,8 @@
  "plan_note": "Le planificateur ne propose que des pauses qui incluent un jour férié. Les jours de congé non utilisés restent à placer librement.",
  "h_other": "Jours chômés pour certains seulement {year}",
  "other_intro": "Ces jours ne sont chômés que pour une partie de la population (selon la commune, le secteur, l’employeur ou la religion) ou seulement une partie de la journée. Ils ne sont pas pris en compte dans les chiffres et les plans de cette page.",
- "colon": " :"
+ "colon": " :",
+ "st_lieu": "jours de récupération",
+ "crumbs": "Fil d’Ariane",
+ "err_load": "Une erreur s’est produite. Rechargez la page et réessayez."
 }

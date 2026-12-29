@@ -2,7 +2,8 @@
 // An .xlsx file is a ZIP of XML parts; entries are stored uncompressed to keep this tiny.
 import { toDay, dow, daysInMonth } from './dates.mjs';
 
-const x = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Characters XML 1.0 does not allow would make the whole sheet unreadable, so they are dropped.
+const x = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const col = (n) => { let s = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 const ref = (c, r) => col(c) + r;
 const str = (c, r, text, s = 0) => `<c r="${ref(c, r)}" t="inlineStr" s="${s}"><is><t>${x(text)}</t></is></c>`;
@@ -11,7 +12,16 @@ const blank = (c, r, s) => `<c r="${ref(c, r)}" s="${s}"/>`;
 const formula = (c, r, f, s = 0) => `<c r="${ref(c, r)}" s="${s}"><f>${x(f)}</f></c>`;
 const row = (r, cells, height) => `<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ''}>${cells.join('')}</row>`;
 const serial = (iso) => toDay(iso) + 25569; // Excel day number
-const sheetName = (s) => s.replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31);
+/** Sheet names Excel accepts: no reserved characters, no apostrophe at the ends, at most 31 characters, each one used once. */
+function sheetNames(labels) {
+  const used = new Set();
+  return labels.map((label, i) => {
+    let s = String(label).replace(/[\u0000-\u001F\[\]:*?\/\\]/g, ' ').replace(/^['\s]+|['\s]+$/g, '').slice(0, 31);
+    if (!s || s.toLowerCase() === 'history' || used.has(s.toLowerCase())) s = `${s.slice(0, 28)} ${i + 1}`.trim();
+    used.add(s.toLowerCase());
+    return s;
+  });
+}
 
 // Cell styles (indexes into cellXfs below).
 const S = { plain: 0, bold: 1, head: 2, cell: 3, weekend: 4, holiday: 5, none: 6, date: 7, title: 8, name: 9, note: 10 };
@@ -53,14 +63,15 @@ ${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<me
 
 /**
  * @param {{year:number, title:string, weekend:number[], holidays:{date:string,name:string}[],
- *   months:string[], weekdays:string[], t:Record<string,string>, people?:number}} p
- *   months: 12 names; weekdays: 7 names, Monday first; t: labels (xl_* keys).
+ *   months:string[], weekdays:string[], t:Record<string,string>, people?:number, workdays?:string[]}} p
+ *   months: 12 names; weekdays: 7 names, Monday first; t: labels (xl_* keys);
+ *   workdays: weekend days that are worked.
  * @returns {Uint8Array} the .xlsx file
  */
-export function buildPlanner({ year, title, weekend, holidays, months, weekdays, t, people = 20 }) {
-  const wk = new Set(weekend), hol = new Map(holidays.map((h) => [h.date, h.name]));
+export function buildPlanner({ year, title, weekend, holidays, months, weekdays, t, people = 20, workdays = [] }) {
+  const wk = new Set(weekend), worked = new Set(workdays), hol = new Map(holidays.map((h) => [h.date, h.name]));
   const iso = (m, d) => `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-  const kind = (m, d) => (hol.has(iso(m, d)) ? S.holiday : wk.has(dow(toDay(iso(m, d)))) ? S.weekend : S.cell);
+  const kind = (m, d) => (hol.has(iso(m, d)) ? S.holiday : wk.has(dow(toDay(iso(m, d)))) && !worked.has(iso(m, d)) ? S.weekend : S.cell);
 
   // Sheet 1: year at a glance, months down, days 1-31 across.
   const year1 = [row(1, [str(1, 1, title, S.title)], 24),
@@ -106,7 +117,7 @@ export function buildPlanner({ year, title, weekend, holidays, months, weekdays,
     row(3, [str(1, 3, t.col_date, S.head), str(2, 3, t.col_day, S.head), str(3, 3, t.col_holiday, S.head)]),
     ...holidays.map((h, i) => row(i + 4, [num(1, i + 4, serial(h.date), S.date), str(2, i + 4, weekdays[dow(toDay(h.date))]), str(3, i + 4, h.name)]))];
 
-  const names = [t.xl_year, t.xl_team, t.xl_holidays].map(sheetName);
+  const names = sheetNames([t.xl_year, t.xl_team, t.xl_holidays]);
   const parts = {
     '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${[1, 2, 3].map((i) => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
