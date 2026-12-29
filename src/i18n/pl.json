@@ -27,9 +27,9 @@
  "today": "dzisiaj",
  "tomorrow": "jutro",
  "yr_title": "Dni wolne i długie weekendy {year}: {region}",
- "yr_desc": "{region} {year}: dni wolne od pracy ({n}), długie weekendy ({lw}) i najlepsze terminy na urlop. {b} dni urlopu to nawet {d} dni wolnych. Darmowy kalendarz, planer w Excelu i iCal.",
+ "yr_desc": "{region} {year}: dni wolne od pracy ({n}), długie weekendy ({lw}) i najlepsze terminy na urlop. {b} dni urlopu to nawet {d} dni wolnego. Darmowy kalendarz, planer w Excelu i iCal.",
  "yr_sum": "Dni wolne od pracy w {year} r.: {n}, w tym w dni robocze: {wd}, w weekend: {we}.",
- "yr_sum_plan": "Biorąc {b} dni urlopu, można mieć nawet {d} dni wolnych.",
+ "yr_sum_plan": "Biorąc {b} dni urlopu, można mieć nawet {d} dni wolnego.",
  "yr_sum_work": "Dni robocze w {year} r.: {w}.",
  "h_holidays": "Dni wolne od pracy {year}",
  "col_date": "Data",
@@ -45,7 +45,7 @@
  "col_leave": "Dni urlopu",
  "col_takeoff": "Dni, w które warto wziąć urlop",
  "h_bridges": "Kiedy wziąć urlop w {year} r.",
- "bridges_intro": "Dni robocze sąsiadujące ze świętem. Weź je wolne, a krótka przerwa zamieni się w długą.",
+ "bridges_intro": "Dni robocze sąsiadujące ze świętem. Weź w te dni urlop, a krótka przerwa zamieni się w długą.",
  "bridges_none": "W tym roku nie ma opłacalnych terminów.",
  "tag_best": "najbardziej opłacalne",
  "h_plan": "Planer urlopu {year}",
@@ -107,6 +107,6 @@
  "language": "Język",
  "source": "Kod źródłowy",
  "plan_note": "Planer proponuje tylko przerwy obejmujące dzień wolny od pracy. Niewykorzystane dni urlopu możesz rozplanować dowolnie.",
- "h_other": "Dni wolne tylko dla niektórych {year}",
+ "h_other": "Dni wolne tylko dla niektórych w {year} r.",
  "other_intro": "Te dni są wolne tylko dla części osób (zależnie od gminy, branży, pracodawcy lub wyznania) albo tylko przez część dnia. Nie są uwzględnione w liczbach i planach na tej stronie."
 }

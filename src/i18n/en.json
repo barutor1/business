@@ -17,7 +17,7 @@
  "home_how_2": "The site finds the long weekends and the working days caught between a holiday and a weekend.",
  "home_how_3": "The planner picks the days to take off that give you the longest breaks for your leave allowance.",
  "hub_title": "{region}: public holidays and bridge days {y1}–{y2}",
- "hub_desc": "Public holidays, long weekends, bridge days and working days for {region}, {y1} to {y2}. Free calendar and leave planner.",
+ "hub_desc": "{region}: public holidays, long weekends, bridge days and working days, {y1} to {y2}. Free calendar and leave planner.",
  "hub_h1": "{region}: public holidays and bridge days",
  "hub_years": "Choose a year",
  "hub_regions": "Regions",
@@ -27,8 +27,8 @@
  "today": "today",
  "tomorrow": "tomorrow",
  "yr_title": "{region} public holidays and bridge days {year}",
- "yr_desc": "{region} {year}: {n} public holidays, {lw} long weekends and the best bridge days. With {b} days of leave you get up to {d} days off. Free calendar, Excel planner and iCal.",
- "yr_sum": "{n} public holidays in {year}: {wd} on working days, {we} at the weekend.",
+ "yr_desc": "{region} {year}: public holidays ({n}), long weekends ({lw}) and the best bridge days. With {b} days of leave you get up to {d} days off. Free calendar, Excel planner and iCal.",
+ "yr_sum": "Public holidays in {year}: {n}, of which {wd} on working days and {we} at the weekend.",
  "yr_sum_plan": "With {b} days of leave you can get up to {d} days off.",
  "yr_sum_work": "Working days in {year}: {w}.",
  "h_holidays": "Public holidays {year}",
@@ -108,5 +108,6 @@
  "source": "Source code",
  "plan_note": "The planner only suggests breaks that include a public holiday. Leave days it does not use are yours to place freely.",
  "h_other": "Days off for some people only {year}",
- "other_intro": "These days are free only for part of the population (depending on municipality, sector, employer or religion) or only for part of the day. They are not counted in the figures and plans on this page."
+ "other_intro": "These days are free only for part of the population (depending on municipality, sector, employer or religion) or only for part of the day. They are not counted in the figures and plans on this page.",
+ "colon": ":"
 }

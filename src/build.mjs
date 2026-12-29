@@ -61,7 +61,7 @@ const MONTH_FIRST = new Set(['US', 'CA', 'PH', 'PR', 'GU', 'VI', 'AS', 'MP', 'UM
 const SHORT_NAME = new Set(['HK', 'MO', 'PS']); // CLDR's long forms ("Hong Kong SAR China") read badly
 
 const STRINGS = Object.fromEntries(LANG_LIST.map((l) => [l, json(`src/i18n/${l}.json`)]));
-const variant = (lang, cc) => (lang === 'es' && FERIADOS.has(cc) ? 'feriados' : '');
+const variant = (lang, cc) => (lang === 'es' && FERIADOS.has(cc) ? 'feriados' : lang === 'de' && cc === 'AT' ? 'at' : ''); // regional wording
 const fill = (s, vars = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 const tr = (lang, key, vars, cc) => {
   const v = variant(lang, cc);
@@ -334,18 +334,18 @@ function hubPage(lang, cc) {
   const vars = { region: country, y1: Y1, y2: Y2 };
   const cards = YEARS.map((y) => {
     const f = facts(cc, '', y);
-    return `<li><a href="${href(pYear(lang, cc, '', y))}"><b>${y}</b><span>${esc(cap(t('st_hol'), locale))}: ${f.rows.length} · ${esc(cap(t('st_lw'), locale))}: ${f.lw.length} · ${esc(cap(t('st_wd'), locale))}: ${f.working}</span></a></li>`;
+    return `<li><a href="${href(pYear(lang, cc, '', y))}"><b>${y}</b><span>${esc(cap(t('st_hol'), locale))}${esc(t('colon'))} ${f.rows.length} · ${esc(cap(t('st_lw'), locale))}${esc(t('colon'))} ${f.lw.length} · ${esc(cap(t('st_wd'), locale))}${esc(t('colon'))} ${f.working}</span></a></li>`;
   }).join('');
   const same = subdivs(cc).filter((sd) => !OWN[cc].includes(sd)).map((sd) => sname(cc, sd));
   let regions = '';
   if (hasRegions(lang, cc)) {
     regions = `<h2 id="regions">${esc(t('hub_regions'))}</h2><p>${esc(t('regions_note'))}</p><ul class="grid">${regionLinks(lang, cc, THIS_YEAR)}</ul>` +
-      (same.length ? `<p class="hint">${esc(t('hub_same'))}: ${esc(same.join(', '))}</p>` : '');
+      (same.length ? `<p class="hint">${esc(t('hub_same'))}${esc(t('colon'))} ${esc(same.join(', '))}</p>` : '');
   } else if (OWN[cc].length) {
     regions = `<h2 id="regions">${esc(t('hub_regions'))}</h2><p>${esc(t('regions_note'))}</p><p><a href="${href(pHub('en', cc))}#regions" hreflang="en">${esc(t('hub_regions'))} (English)</a></p>`;
   }
   const body = `<h1>${esc(t('hub_h1', vars))}</h1><p class="lead">${esc(t('hub_desc', vars))}</p>` +
-    `<p id="next" class="next" hidden data-in="${esc(t('in_days'))}" data-today="${esc(t('today'))}" data-tomorrow="${esc(t('tomorrow'))}">${esc(t('hub_next'))}: <b></b> · <time></time> · <i></i></p>` +
+    `<p id="next" class="next" hidden data-in="${esc(t('in_days'))}" data-today="${esc(t('today'))}" data-tomorrow="${esc(t('tomorrow'))}">${esc(t('hub_next'))}${esc(t('colon'))} <b></b> · <time></time> · <i></i></p>` +
     `<h2>${esc(t('hub_years'))}</h2><ul class="cards">${cards}</ul>${regions}`;
   page({
     lang, cc, rel: pHub(lang, cc), body,
@@ -480,7 +480,7 @@ function assets() {
   for (const f of fs.readdirSync(path.join(ROOT, 'src/lib'))) { // browsers get the same modules, as .js
     put(`assets/lib/${f.replace(/\.mjs$/, '.js')}`, read(`src/lib/${f}`).replace(/(from\s+'\.\/[\w-]+)\.mjs'/g, "$1.js'"));
   }
-  const CLIENT = /^(plan_result|plan_none|col_(period|daysoff|leave|takeoff|date|day|holiday)|legend_(holiday|weekend)|xl_\w+)(@\w+)?$/;
+  const CLIENT = /^(plan_result|plan_none|colon|col_(period|daysoff|leave|takeoff|date|day|holiday)|legend_(holiday|weekend)|xl_\w+)(@\w+)?$/;
   for (const l of LANG_LIST) put(`assets/t/${l}.json`, JSON.stringify(Object.fromEntries(Object.entries(STRINGS[l]).filter(([k]) => CLIENT.test(k)))));
   if (cfg.indexNowKey) put(`${cfg.indexNowKey}.txt`, cfg.indexNowKey);
   put('.nojekyll', '');
@@ -500,7 +500,7 @@ apiPage();
 // The root shows the English home page; unknown URLs get a small page that points home.
 put('index.html', outputs.get('en/index.html'));
 page({ lang: 'en', rel: '404/', index: false, title: `Page not found | ${cfg.brand}`, desc: 'This page does not exist. Choose a language to go to the list of countries.',
-  body: `<h1>${esc(STRINGS.en.nf_h)}</h1><ul class="grid">${LANG_LIST.map((l) => `<li><a href="${href(pHome(l))}" lang="${LANGS[l].tag}">${esc(LANGS[l].label)}: ${esc(STRINGS[l].nf_p)}</a></li>`).join('')}</ul>` });
+  body: `<h1>${esc(STRINGS.en.nf_h)}</h1><ul class="grid">${LANG_LIST.map((l) => `<li><a href="${href(pHome(l))}" lang="${LANGS[l].tag}">${esc(LANGS[l].label)}${esc(tr(l, 'colon'))} ${esc(STRINGS[l].nf_p)}</a></li>`).join('')}</ul>` });
 put('404.html', outputs.get('404/index.html'));
 outputs.delete('404/index.html');
 machineOutputs();

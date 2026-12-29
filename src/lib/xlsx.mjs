@@ -87,7 +87,7 @@ export function buildPlanner({ year, title, weekend, holidays, months, weekdays,
     }
   }
   const lastCol = c - 1, span = (r) => `${ref(FIRST, r)}:${ref(lastCol, r)}`;
-  const team = [row(1, [str(1, 1, `${t.xl_team} ${year}: ${title}`, S.title)], 24),
+  const team = [row(1, [str(1, 1, `${t.xl_team} ${year}${t.colon || ':'} ${title}`, S.title)], 24),
     row(2, teamHead[0]), row(3, teamHead[1]),
     row(4, [str(1, 4, t.xl_name, S.head), str(2, 4, t.xl_allow, S.head), str(3, 4, t.xl_taken, S.head), str(4, 4, t.xl_left, S.head), ...teamHead[2]])];
   for (let p = 0; p < people; p++) {
@@ -102,7 +102,7 @@ export function buildPlanner({ year, title, weekend, holidays, months, weekdays,
   const rules = `<conditionalFormatting sqref="${area}"><cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>"V"</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="2" operator="equal"><formula>"H"</formula></cfRule></conditionalFormatting>`;
 
   // Sheet 3: the holiday list as real dates.
-  const list = [row(1, [str(1, 1, `${t.xl_holidays} ${year}: ${title}`, S.title)], 24),
+  const list = [row(1, [str(1, 1, `${t.xl_holidays} ${year}${t.colon || ':'} ${title}`, S.title)], 24),
     row(3, [str(1, 3, t.col_date, S.head), str(2, 3, t.col_day, S.head), str(3, 3, t.col_holiday, S.head)]),
     ...holidays.map((h, i) => row(i + 4, [num(1, i + 4, serial(h.date), S.date), str(2, i + 4, weekdays[dow(toDay(h.date))]), str(3, i + 4, h.name)]))];
 
@@ -118,7 +118,7 @@ export function buildPlanner({ year, title, weekend, holidays, months, weekdays,
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[1, 2, 3].map((i) => `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': STYLES,
     'xl/worksheets/sheet1.xml': sheet({ rows: year1, cols: [[1, 1, 16], [2, 32, 4.2]], selected: true }),
-    'xl/worksheets/sheet2.xml': sheet({ rows: team, cols: [[1, 1, 20], [2, 4, 11], [FIRST, lastCol, 3.2]], merges, extra: rules, fit: false, // a year of columns: for the screen
+    'xl/worksheets/sheet2.xml': sheet({ rows: team, cols: [[1, 1, 20], [2, 4, 15], [FIRST, lastCol, 3.2]], merges, extra: rules, fit: false, // a year of columns: for the screen
       freeze: `<pane xSplit="4" ySplit="4" topLeftCell="E5" activePane="bottomRight" state="frozen"/>` }),
     'xl/worksheets/sheet3.xml': sheet({ rows: list, cols: [[1, 1, 14], [2, 2, 16], [3, 3, 52]], landscape: false }),
   };
