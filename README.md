@@ -4,6 +4,8 @@ Public holidays, long weekends, bridge days and an exact leave planner for 250 c
 their regions, in ten languages, with a free JSON API and calendar feeds. A static site that
 rebuilds and republishes itself; nobody has to touch it.
 
+**Site:** https://barutor1.github.io/business/
+
 ## How it runs itself
 
 `.github/workflows/site.yml` runs twice a month and after every change to `main`:
@@ -17,6 +19,11 @@ rebuilds and republishes itself; nobody has to touch it.
    repositories that look idle) and reports changed pages to search engines through IndexNow.
 
 The years on the site follow the calendar: the current year and the two after it.
+
+Two things keep it safe to leave alone. The holiday data is the only outside code, and it runs
+as a separate user without credentials, on a copy of the code; the publish step treats what it
+produced as plain data. And a page address never changes once it exists: `data/slugs.json`
+remembers every address handed out, whatever later data calls the place.
 
 ## One-time setup
 
