@@ -2,17 +2,22 @@
 // Renders the whole static site into dist/ from the exported holiday data.
 // No dependencies: `node src/build.mjs` (after `python3 build/export_holidays.py`).
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toDay, dow, daysInMonth } from './lib/dates.mjs';
 import { makeCalendar, optimize, longWeekends, bridges, workingDays } from './lib/optimizer.mjs';
 import { buildIcs } from './lib/ics.mjs';
 import { esc, fmtLong, fmtWeekday, fmtRange, monthName, weekdayNames, breakRows, breaksHead } from './lib/view.mjs';
+import { slugify, RESERVED, assign } from './slugs.mjs';
+import { checkData } from './check.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const json = (p) => JSON.parse(read(p));
 const cfg = json('site.config.json'), meta = json('build/data/meta.json');
+// The holiday data comes from outside code: nothing is rendered from it before its shape is checked.
+const DATA = checkData(meta, (cc) => json(`build/data/countries/${cc}.json`));
 
 // Where the site lives: a custom URL from the config, or the repository's GitHub Pages address.
 const [owner = '', repoName = ''] = (process.env.GITHUB_REPOSITORY || '').split('/');
@@ -22,7 +27,11 @@ const BASE = new URL(`${SITE}/`).pathname;
 const SOURCE = cfg.sourceUrl || (owner ? `https://github.com/${owner}/${repoName}` : '');
 const OUT = path.join(ROOT, 'dist');
 
-const YEARS = meta.years, Y1 = YEARS[0], Y2 = YEARS.at(-1);
+// The page years: those the data was exported for. If the site would outgrow its size budget,
+// the oldest of them are left out, as many as it takes (see the end of this file).
+const KEEP = Math.min(meta.years.length, cfg.yearsAhead + 1); // this year and the years ahead always stay
+const DROP = Math.min(Math.max(0, Math.trunc(Number(process.env.DROP_YEARS) || 0)), meta.years.length - KEEP);
+const YEARS = meta.years.slice(DROP), Y1 = YEARS[0], Y2 = YEARS.at(-1);
 const THIS_YEAR = Math.min(Math.max(new Date().getUTCFullYear(), Y1), Y2);
 const BUDGETS = [5, 10, 15, 20, 25], HEADLINE = 10, MIN_LENGTHS = [3, 4, 5, 7, 9];
 
@@ -70,7 +79,6 @@ const tr = (lang, key, vars, cc) => {
 const cap = (s, locale) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
 // --- data --------------------------------------------------------------------------------------
-const DATA = Object.fromEntries(meta.countries.map((cc) => [cc, json(`build/data/countries/${cc}.json`)]));
 /** The page years the source has holidays for. A year it does not cover yet gets no page, and
  *  a country without any holiday (uninhabited islands, holidays suspended) is left out. */
 const yearsOf = (cc, sd) => YEARS.filter((y) => (DATA[cc].regions[sd]?.[y] || []).length > 0);
@@ -106,33 +114,11 @@ const hasPage = (lang, cc, sd) => COUNTRY_SET[lang].has(cc) && (!sd || (hasRegio
 const localeFor = (lang, cc) => (lang === 'en' ? (MONTH_FIRST.has(cc) ? 'en-US' : 'en-GB') : LANGS[lang].locale);
 
 // --- URLs --------------------------------------------------------------------------------------
-const FOLD = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
-function slugify(text, lang) {
-  let s = text.toLowerCase();
-  if (lang === 'de') s = s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue');
-  s = s.replace(/[ßæœøłđðþı]/g, (c) => FOLD[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-}
-const RESERVED = new Set(['about', 'api', 'assets', 'ics']);
 // A page address never changes once it exists. Names come from the runtime's language data and
 // from the holiday data, and both get revised, so data/slugs.json keeps every address handed out
-// so far and only a place that is new gets a fresh one.
-const okSlug = (s) => typeof s === 'string' && s.length < 80 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s) && !RESERVED.has(s) && !/^\d{4}$/.test(s);
+// so far and only a place that is new gets a fresh one (see slugs.mjs).
 const FROZEN = fs.existsSync(path.join(ROOT, 'data/slugs.json')) ? json('data/slugs.json') : {};
 const KEPT = { countries: {}, regions: {} }; // the frozen addresses plus the new ones
-function assign(frozen, keys, fresh) {
-  const kept = {}, used = new Set();
-  for (const [k, s] of Object.entries(frozen && typeof frozen === 'object' ? frozen : {})) {
-    if (okSlug(s) && !used.has(s)) { kept[k] = s; used.add(s); }
-  }
-  for (const k of keys) {
-    if (kept[k]) continue;
-    let s = fresh(k, used);
-    while (!okSlug(s) || used.has(s)) s = `${s || 'x'}-x`;
-    kept[k] = s; used.add(s);
-  }
-  return kept;
-}
 const SLUG = {}, RSLUG = {}, SAFE = {};
 for (const lang of LANG_LIST) {
   SLUG[lang] = KEPT.countries[lang] = assign(FROZEN.countries?.[lang], COUNTRIES[lang], (cc, used) => {
@@ -210,8 +196,19 @@ const nameTag = (tag, text, code, cls = '') => `<${tag}${cls ? ` class="${cls}"`
 
 // --- page shell ----------------------------------------------------------------------------------
 const pages = []; // { rel, alts } for the sitemap
-const outputs = new Map(); // rel path -> content, written at the end
-const put = (rel, content) => outputs.set(rel, content);
+// Files are written as they are made, into a folder that takes the place of dist/ at the very end:
+// the site is never held in memory, and a build that fails leaves the old dist/ as it was.
+const TMP = `${OUT}.tmp`;
+fs.rmSync(TMP, { recursive: true, force: true });
+const sizes = new Map(), made = new Set(); // rel path -> length
+const put = (rel, content) => {
+  if (rel.startsWith('/') || rel.split('/').includes('..')) throw new Error(`refusing to write outside the site: ${rel}`);
+  const file = path.join(TMP, rel), dir = path.dirname(file);
+  if (!made.has(dir)) { fs.mkdirSync(dir, { recursive: true }); made.add(dir); }
+  fs.writeFileSync(file, content);
+  sizes.set(rel, typeof content === 'string' ? Buffer.byteLength(content) : content.length);
+};
+const written = (rel) => fs.readFileSync(path.join(TMP, rel));
 const jsonScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 const supported = cfg.support?.url || cfg.support?.sponsors;
 
@@ -247,7 +244,7 @@ function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = tr
       LANG_LIST.filter((l) => l !== lang).map((l) => `<a href="${href(altOf[l] || pHome(l))}" hreflang="${LANGS[l].tag}" lang="${LANGS[l].tag}">${esc(LANGS[l].label)}</a>`).join('')}</div></details>` +
     `</header><main id="main">${crumbs ? `<nav class="crumbs" aria-label="${esc(t('crumbs'))}">${crumbs.map(([name, to]) => (to ? `<a href="${href(to)}">${esc(name)}</a>` : `<span>${esc(name)}</span>`)).join(' › ')}</nav>` : ''}` +
     `${body}${supportBox(t)}</main><footer><p>${esc(t('disclaimer'))}</p><p>${esc(t('footer_privacy'))} ` +
-    `<a href="https://github.com/vacanza/holidays" rel="noopener">${esc(t('footer_data'))}</a> v${esc(meta.holidaysVersion)}` +
+    `<a href="https://github.com/vacanza/holidays" rel="noopener">${esc(t('footer_data'))}</a>` +
     `${SOURCE ? ` · <a href="${esc(SOURCE)}" rel="noopener">${esc(t('source'))}</a>` : ''}</p></footer></div>` +
     (data ? `<script type="application/json" id="d">${jsonScript(data)}</script>` : '') +
     `<script type="module" src="${BASE}assets/app.js"></script></body></html>`;
@@ -478,7 +475,7 @@ function apiDoc(cc, sd, year) {
     bridge_days: f.br.map((b) => ({ ...slim(b), days_off_per_leave_day: b.eff })),
     working_days: { total: f.working, months: f.wd.map((m) => m.working) },
     leave_plans: Object.fromEntries(BUDGETS.map((b) => [b, { leave_used: f.plans[b].used, days_off: f.plans[b].daysOff, breaks: f.plans[b].breaks.map(slim) }])),
-    source: `python-holidays ${meta.holidaysVersion}`, license: 'MIT',
+    source: 'python-holidays', license: 'MIT', // the release is named once, in index.json
   };
 }
 function machineOutputs() {
@@ -544,24 +541,27 @@ for (const lang of LANG_LIST) {
 aboutPage();
 apiPage();
 // The root shows the English home page; unknown URLs get a small page that points home.
-put('index.html', outputs.get('en/index.html'));
+put('index.html', written('en/index.html'));
 page({ lang: 'en', rel: '404/', index: false, title: `Page not found | ${cfg.brand}`, desc: 'This page does not exist. Choose a language to go to the list of countries.',
   body: `<h1>${esc(STRINGS.en.nf_h)}</h1><ul class="grid">${LANG_LIST.map((l) => `<li><a href="${href(pHome(l))}" lang="${LANGS[l].tag}">${esc(LANGS[l].label)}${esc(tr(l, 'colon'))} ${esc(STRINGS[l].nf_p)}</a></li>`).join('')}</ul>` });
-put('404.html', outputs.get('404/index.html'));
-outputs.delete('404/index.html');
+put('404.html', written('404/index.html'));
+fs.rmSync(path.join(TMP, '404'), { recursive: true });
+sizes.delete('404/index.html');
 machineOutputs();
 sitemap();
 assets();
 
-fs.rmSync(OUT, { recursive: true, force: true });
-const made = new Set();
 let bytes = 0;
-for (const [rel, content] of outputs) {
-  const file = path.join(OUT, rel), dir = path.dirname(file);
-  if (!made.has(dir)) { fs.mkdirSync(dir, { recursive: true }); made.add(dir); }
-  fs.writeFileSync(file, content);
-  bytes += content.length;
+for (const n of sizes.values()) bytes += n;
+const BUDGET = (Number(cfg.maxSiteMB) || 700) * 1048576; // free hosting takes 1 GB
+if (bytes > BUDGET && YEARS.length > KEEP) { // too big: render again without the oldest year
+  fs.rmSync(TMP, { recursive: true, force: true });
+  console.log(`${(bytes / 1048576).toFixed(0)} MB is over the budget of ${BUDGET / 1048576} MB: rendering again without ${Y1}.`);
+  const again = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], { stdio: 'inherit', env: { ...process.env, DROP_YEARS: String(DROP + 1) } });
+  process.exit(again.status ?? 1);
 }
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.renameSync(TMP, OUT);
 fs.writeFileSync(path.join(ROOT, 'build/data/urls.txt'), pages.map((p) => abs(p.rel)).join('\n') + '\n');
 fs.writeFileSync(path.join(ROOT, 'build/data/site.txt'), `${SITE}\n`);
-console.log(`${pages.length} pages, ${outputs.size} files, ${(bytes / 1048576).toFixed(1)} MB -> dist/ (${SITE}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
+console.log(`${pages.length} pages, ${sizes.size} files, ${(bytes / 1048576).toFixed(1)} MB -> dist/ (${SITE}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);

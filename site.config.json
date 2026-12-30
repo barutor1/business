@@ -16,6 +16,7 @@
   "firstYear": 2026,
   "yearsAhead": 2,
   "maxYears": 8,
+  "maxSiteMB": 700,
   "support": {
     "url": "",
     "sponsors": ""

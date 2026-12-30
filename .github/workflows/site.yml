@@ -14,11 +14,14 @@ on:
 permissions:
   contents: write # push the site to gh-pages and the status file to main
   actions: write # keep this schedule enabled
-  pages: write # switch GitHub Pages on if it is off
 
 concurrency:
   group: publish
   cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with this, a step also fails when the first part of a pipe does
 
 jobs:
   publish:
@@ -35,19 +38,38 @@ jobs:
           git clone --quiet --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" site
 
       # The holiday data is the only outside code. It runs as a separate user on a copy of the
-      # code: without credentials, and unable to change this checkout or the steps that follow.
-      - name: Build and test
+      # code, in a view of this machine where it can change nothing but that copy, sees no other
+      # program and has no credentials (build/isolate.sh). What it prints is marked, so that
+      # none of it is taken for a command to the runner.
+      - name: Refresh the holiday data
         run: |
           sudo useradd --create-home builder
           sudo cp -r site /home/builder/site
+          sudo rm -rf /home/builder/site/.git
           sudo chown -R builder: /home/builder/site
-          sudo -u builder env -i HOME=/home/builder PATH="$PATH" LANG=C.UTF-8 \
-            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" bash /home/builder/site/build/build.sh
-          sudo cp -r /home/builder/site/dist site/dist
-          sudo cp -r /home/builder/site/build/data site/build/data
-          sudo chown -R "$(id -u):$(id -g)" site/dist site/build/data
+          sudo env "PATH=$PATH" bash site/build/isolate.sh builder \
+            env -i HOME=/home/builder PATH="$PATH" LANG=C.UTF-8 GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
+            bash /home/builder/site/build/build.sh 2>&1 | sed -u 's/##\[/# #[/g; s/^/| /'
+
+      # Only the data is taken from that run. It is checked, and the pages are rendered and
+      # tested again by the code of this checkout.
+      - name: Render and test
+        run: bash site/build/render.sh
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash site/build/publish.sh
+
+      # GitHub switches schedules off in repositories that look idle; enabling the workflow again
+      # resets that. This also runs after a failed build, so a broken data release that is fixed
+      # months later still finds the schedule running.
+      - name: Keep the schedule alive
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          curl -fsS --max-time 60 -o /dev/null -X PUT -H @- -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/site.yml/enable" \
+            <<<"Authorization: Bearer ${GH_TOKEN}" || echo "::warning::Could not re-enable the schedule."

@@ -11,21 +11,27 @@ rebuilds and republishes itself; nobody has to touch it.
 `.github/workflows/site.yml` runs twice a month and after every change to `main`:
 
 1. `build/build.sh` installs the newest [python-holidays](https://github.com/vacanza/holidays)
-   release, exports the data, renders about 4,700 pages plus the API and feeds into `dist/`,
-   and tests the result. If a new data release is broken, it rebuilds with the last version
-   that worked (stored in `status.json`), so the site keeps moving forward on its own.
-2. `build/publish.sh` pushes `dist/` to the `gh-pages` branch when something changed, records
-   the run in `status.json`, re-enables its own schedule (GitHub pauses schedules in
-   repositories that look idle) and reports changed pages to search engines through IndexNow.
+   release, exports the data and tries it out: it renders the site and tests the result. If a
+   new data release is broken, it does the same with the last version that worked (stored in
+   `status.json`), so the site keeps moving forward on its own.
+2. `build/render.sh` takes the data from that run, checks every field of it, and renders about
+   4,700 pages plus the API and feeds into `dist/`, then tests them.
+3. `build/publish.sh` pushes `dist/` to the `gh-pages` branch when something changed, records
+   the run in `status.json` and reports changed pages to search engines through IndexNow.
+4. The last step re-enables the schedule (GitHub pauses schedules in repositories that look
+   idle). It also runs after a failed build, so the site picks itself up again once whatever
+   broke is fixed upstream.
 
 The years on the site follow the calendar: every year from 2026 to two years ahead, eight at
-most. When a year leaves that range, its addresses lead on to the country page. A year the
-holiday data does not cover yet gets its pages as soon as it does.
+most, and fewer if the site would otherwise outgrow free hosting (`maxSiteMB`). When a year
+leaves that range, its addresses lead on to the country page. A year the holiday data does not
+cover yet gets its pages as soon as it does.
 
-Two things keep it safe to leave alone. The holiday data is the only outside code, and it runs
-as a separate user without credentials, on a copy of the code; the publish step treats what it
-produced as plain data. And a page address never changes once it exists: `data/slugs.json`
-remembers every address handed out, whatever later data calls the place.
+Two things keep it safe to leave alone. The holiday data is the only outside code. It runs as a
+separate user without credentials, on a copy of the code, and nothing but its data is taken
+from that run: JSON that is checked field by field before this repository's own code renders
+the pages from it. And a page address never changes once it exists: `data/slugs.json` remembers
+every address handed out, whatever later data calls the place.
 
 ## One-time setup
 
@@ -51,7 +57,8 @@ bash build/build.sh
 SITE_URL=http://localhost:8080 node src/build.mjs
 ```
 
-Needs Python 3.10+ and Node 20+, nothing else. `src/lib` holds the date arithmetic, the
+The first command fetches the data, renders and tests; the second only renders again, for a
+local address. Needs Python 3.11+ and Node 20+, nothing else. `src/lib` holds the date arithmetic, the
 optimizer and the Excel and iCalendar writers; the same files run in the build and in the
 browser. Interface texts are in `src/i18n`.
 

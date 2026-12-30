@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Refresh the holiday data, render the site and test it. Needs no credentials.
+#
+# In the workflow this runs as a separate user, because it runs outside code (the python-holidays
+# package). Only its data is taken from there; build/render.sh renders the pages again.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +20,7 @@ attempt() { # $1: pip requirement for the holiday data
   fetch "$1" \
     && python3 build/export_holidays.py \
     && node src/build.mjs \
-    && node --test test/optimizer.test.mjs test/site.test.mjs
+    && node --test test/optimizer.test.mjs test/build.test.mjs test/site.test.mjs
 }
 
 known_good=$(python3 -c "import json; print(json.load(open('status.json')).get('holidays', ''))" 2>/dev/null || true)

@@ -19,9 +19,10 @@ SITE_LANGS = sorted({lang.split("-")[0] for lang in CFG["languages"]})
 TENTATIVE, OBSERVED = 1, 2
 # Categories that are no days off (school terms, working Saturdays) or no holidays at all.
 NOT_A_DAY_OFF = {"public", "school", "unofficial", "workday"}
-# (country, month, day): fixed national days. If several vanish at once, the data is broken.
+# (country, month, day): national days that are in the data every year, whatever the weekday.
+# If several vanish at once, the data is broken.
 CANARIES = [("US", 7, 4), ("FR", 7, 14), ("DE", 10, 3), ("BE", 7, 21), ("JP", 1, 1),
-            ("BR", 9, 7), ("IT", 8, 15), ("ES", 10, 12), ("PL", 11, 11), ("SE", 6, 6)]
+            ("BR", 9, 7), ("IT", 8, 15), ("MX", 9, 16), ("PL", 11, 11), ("SE", 6, 6)]
 
 
 def page_years(today=None):
@@ -176,10 +177,21 @@ def export_country(cc, subdivs, years):
     }
 
 
+def countries_last_run():
+    """How many countries the last published run had (status.json), or 0 when that is unknown."""
+    try:
+        return int(json.loads((ROOT / "status.json").read_text()).get("countries", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
 def validate(exported, years):
     problems = []
     if len(exported) < 200:
         problems.append(f"only {len(exported)} countries exported")
+    before = countries_last_run()
+    if len(exported) < 0.9 * before:  # a release that breaks many countries must not shrink the site
+        problems.append(f"only {len(exported)} of the last run's {before} countries exported")
     missing = []
     for cc, month, day in CANARIES:
         country = exported.get(cc)
