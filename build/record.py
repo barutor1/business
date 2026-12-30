@@ -16,15 +16,20 @@ import unicodedata
 version, site, indexed = sys.argv[1], sys.argv[2], sys.argv[3] == "True"
 
 
-def countries():
+def packages():
+    """The packages that were installed with this version of the data, for build/build.sh."""
     try:
-        return len(json.load(open("build/data/meta.json", encoding="utf-8"))["countries"])
-    except (OSError, ValueError, TypeError, KeyError):
-        return 0
+        listed = json.load(open("build/data/meta.json", encoding="utf-8")).get("with")
+    except (OSError, ValueError, AttributeError):
+        listed = None
+    if not isinstance(listed, dict) or len(listed) > 20:
+        return {}
+    return {name: number for name, number in listed.items() if isinstance(number, str) and name != "holidays"
+            and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name) and re.fullmatch(r"[0-9][0-9A-Za-z.]{0,39}", number)}
 
 
-status = {"lastRun": datetime.date.today().isoformat(), "holidays": version, "site": site,
-          "pages": sum(1 for _ in open("build/data/urls.txt")), "countries": countries(), "indexed": indexed}
+status = {"lastRun": datetime.date.today().isoformat(), "holidays": version, "with": packages(), "site": site,
+          "pages": sum(1 for _ in open("build/data/urls.txt")), "indexed": indexed}
 with open("status.json", "w") as out:
     out.write(json.dumps(status, indent=2) + "\n")
 
@@ -41,6 +46,8 @@ def plain(place):
 def well_formed(slugs):
     if not isinstance(slugs, dict) or set(slugs) != set(GROUPS):
         return False
+    if sum(len(places) for places in slugs["regions"].values()) > 1200:  # 457 today
+        return False  # every recorded region costs pages for good, so invented ones must stay few
     for group, names in slugs.items():
         if not isinstance(names, dict):
             return False
@@ -64,7 +71,9 @@ def keeps(new, old):
                for place, slug in places.items())
 
 
-if os.path.isfile(NEW) and not os.path.islink(NEW) and os.path.getsize(NEW) < 2_000_000:
+if not os.path.isfile(NEW) or os.path.islink(NEW) or os.path.getsize(NEW) >= 2_000_000:
+    print("::warning::The page addresses from this build are missing or too many to be recorded.")
+else:
     try:
         new = json.loads(open(NEW, encoding="utf-8").read())
         old = json.load(open(KEPT, encoding="utf-8")) if os.path.isfile(KEPT) else {}

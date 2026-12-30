@@ -5,7 +5,8 @@
 # started is stopped.
 #
 # This is how the workflow runs outside code (the python-holidays package and whatever its
-# installation brings along): it can leave files in its home folder, and nothing else.
+# installation brings along, see build/attempt.sh): it can leave files in its home folder, and
+# nothing else.
 # Usage, as root: isolate.sh USER COMMAND [ARGUMENT...]
 set -euo pipefail
 user=$1; shift

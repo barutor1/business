@@ -14,6 +14,7 @@ on:
 permissions:
   contents: write # push the site to gh-pages and the status file to main
   actions: write # keep this schedule enabled
+  pages: write # ask GitHub Pages to show the new version
 
 concurrency:
   group: publish
@@ -26,7 +27,7 @@ defaults:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90 # a run takes about five; every part that could hang has a limit of its own
     steps:
       - name: Fetch the code
         env:
@@ -39,22 +40,11 @@ jobs:
 
       # The holiday data is the only outside code. It runs as a separate user on a copy of the
       # code, in a view of this machine where it can change nothing but that copy, sees no other
-      # program and has no credentials (build/isolate.sh). What it prints is marked, so that
-      # none of it is taken for a command to the runner.
-      - name: Refresh the holiday data
-        run: |
-          sudo useradd --create-home builder
-          sudo cp -r site /home/builder/site
-          sudo rm -rf /home/builder/site/.git
-          sudo chown -R builder: /home/builder/site
-          sudo env "PATH=$PATH" bash site/build/isolate.sh builder \
-            env -i HOME=/home/builder PATH="$PATH" LANG=C.UTF-8 GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
-            bash /home/builder/site/build/build.sh 2>&1 | sed -u 's/##\[/# #[/g; s/^/| /'
-
-      # Only the data is taken from that run. It is checked, and the pages are rendered and
-      # tested again by the code of this checkout.
-      - name: Render and test
-        run: bash site/build/render.sh
+      # program and has no credentials. Only its data is taken from there; it is checked, and the
+      # pages are rendered and tested by the code of this checkout. If any of that fails, it all
+      # starts again with the last version of the data that worked.
+      - name: Build the site
+        run: bash site/build/build.sh --isolate
 
       - name: Publish
         env:

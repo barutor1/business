@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Export public holidays from the python-holidays package, one JSON file per country.
 
-The only third-party dependency of the whole build. It is installed unpinned, so law
-changes reach the site with no human in the loop; validate() guards against a broken
-or incompatible release (the workflow then falls back to the last known-good version).
+The only third-party dependency of the whole build. It is installed unpinned, so law changes
+reach the site with no human in the loop. Whether the data is sound and complete is decided in
+src/check.mjs; if it is not, build/build.sh goes back to the last version that was.
 """
 import datetime
+import importlib.metadata
 import json
 import pathlib
+import re
 import sys
 
 import holidays
@@ -19,10 +21,6 @@ SITE_LANGS = sorted({lang.split("-")[0] for lang in CFG["languages"]})
 TENTATIVE, OBSERVED = 1, 2
 # Categories that are no days off (school terms, working Saturdays) or no holidays at all.
 NOT_A_DAY_OFF = {"public", "school", "unofficial", "workday"}
-# (country, month, day): national days that are in the data every year, whatever the weekday.
-# If several vanish at once, the data is broken.
-CANARIES = [("US", 7, 4), ("FR", 7, 14), ("DE", 10, 3), ("BE", 7, 21), ("JP", 1, 1),
-            ("BR", 9, 7), ("IT", 8, 15), ("MX", 9, 16), ("PL", 11, 11), ("SE", 6, 6)]
 
 
 def page_years(today=None):
@@ -177,41 +175,20 @@ def export_country(cc, subdivs, years):
     }
 
 
-def countries_last_run():
-    """How many countries the last published run had (status.json), or 0 when that is unknown."""
-    try:
-        return int(json.loads((ROOT / "status.json").read_text()).get("countries", 0))
-    except (OSError, ValueError, TypeError, AttributeError):
-        return 0
-
-
-def validate(exported, years):
-    problems = []
-    if len(exported) < 200:
-        problems.append(f"only {len(exported)} countries exported")
-    before = countries_last_run()
-    if len(exported) < 0.9 * before:  # a release that breaks many countries must not shrink the site
-        problems.append(f"only {len(exported)} of the last run's {before} countries exported")
-    missing = []
-    for cc, month, day in CANARIES:
-        country = exported.get(cc)
-        for y in years:
-            dates = {h[0] for h in (country or {"regions": {"": {}}})["regions"][""].get(str(y), [])}
-            if f"{y}-{month:02d}-{day:02d}" not in dates:
-                missing.append(f"{cc} {y}-{month:02d}-{day:02d}")
-    if len({m.split()[0] for m in missing}) > 2:  # one country changing its law must not stop the site
-        problems.append("national days missing: " + ", ".join(missing))
-    empty = [cc for cc, c in exported.items() if not any(c["regions"][""].values())]
-    if len(empty) > 10:
-        problems.append(f"{len(empty)} countries have no holidays at all")
-    # Years the source does not cover yet get no page; a sudden wave of them means broken data.
-    gaps = [f"{cc} {y}" for cc, c in exported.items() if cc not in empty
-            for y in years if not c["regions"][""].get(str(y))]
-    if gaps:
-        print(f"no data yet (these get no page): {', '.join(gaps)}", file=sys.stderr)
-    if len({g.split()[0] for g in gaps}) > 25:
-        problems.append(f"{len(gaps)} country years have no holidays")
-    return problems
+def packages():
+    """Versions of the packages that holidays needs: with them, this very state can be installed again."""
+    found, todo = {}, ["holidays"]
+    while todo:
+        name = re.sub(r"[-_.]+", "-", todo.pop()).lower()
+        try:
+            dist = importlib.metadata.distribution(name)
+        except importlib.metadata.PackageNotFoundError:  # not needed on this system
+            continue
+        if name not in found:
+            found[name] = dist.version
+            todo += [re.match(r"[\w.-]+", need).group() for need in dist.requires or () if "extra ==" not in need]
+    found.pop("holidays", None)
+    return found
 
 
 def main():
@@ -224,10 +201,6 @@ def main():
             exported[cc] = export_country(cc, list(subdivs), years)
         except Exception as err:
             print(f"skip {cc}: {err}", file=sys.stderr)
-    problems = validate(exported, pages)
-    if problems:
-        print("VALIDATION FAILED:\n  " + "\n  ".join(problems), file=sys.stderr)
-        return 1
     (OUT / "countries").mkdir(parents=True, exist_ok=True)
     for stale in (OUT / "countries").glob("*.json"):
         stale.unlink()
@@ -235,10 +208,9 @@ def main():
         (OUT / "countries" / f"{cc}.json").write_text(
             json.dumps(country, ensure_ascii=False, separators=(",", ":")))
     (OUT / "meta.json").write_text(json.dumps({
-        "holidaysVersion": holidays.__version__, "years": pages, "countries": sorted(exported)}))
+        "holidaysVersion": holidays.__version__, "with": packages(), "years": pages, "countries": sorted(exported)}))
     print(f"exported {len(exported)} countries, pages for {pages[0]}-{pages[-1]}, holidays {holidays.__version__}")
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
