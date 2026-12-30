@@ -10,8 +10,8 @@ a{color:var(--acc);text-underline-offset:.15em}
 header.top{display:flex;gap:.6rem 1.2rem;align-items:center;flex-wrap:wrap;padding:.8rem 0;border-bottom:1px solid var(--line)}
 .brand{font-weight:800;letter-spacing:-.02em;text-decoration:none;color:var(--ink);font-size:1.1rem;white-space:nowrap}
 .brand::before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:.45em;border-radius:.2em;background:linear-gradient(135deg,var(--hol) 50%,var(--lv) 50%);vertical-align:-.06em}
-nav.main{display:flex;gap:1.1rem;margin-left:auto;font-size:.95rem}
-nav.main a{text-decoration:none}
+nav.main{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;margin-left:auto;font-size:.95rem}
+nav.main a{text-decoration:none;white-space:nowrap}
 nav.main a:hover{text-decoration:underline}
 .lang{position:relative;font-size:.9rem}
 .lang summary{cursor:pointer;padding:.3rem .6rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);white-space:nowrap}
@@ -82,7 +82,8 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:.8rem;padd
 .support h2{margin-top:1rem}
 footer{margin:3rem 0 2rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--mut)}
 footer p{max-width:60rem}
-@media (max-width:40rem){nav.main{margin-left:0;order:3;width:100%}.lang{margin-left:auto}th,td{padding:.45rem .5rem}th{white-space:normal}.wide table{min-width:34rem}.stats{grid-template-columns:1fr 1fr}.stat b{font-size:1.7rem}#holidays td.d{white-space:normal}#holidays td:last-child{overflow-wrap:anywhere}}
+@media (max-width:46rem){nav.main{margin-left:0;order:3;width:100%}.lang{margin-left:auto}}
+@media (max-width:40rem){th,td{padding:.45rem .5rem}th{white-space:normal}.wide table{min-width:34rem}.stats{grid-template-columns:1fr 1fr}.stat b{font-size:1.7rem}#holidays td.d{white-space:normal}#holidays td:last-child{overflow-wrap:anywhere}}
 @page{margin:14mm 12mm}
 @media print{
  header.top nav,.lang,.crumbs,form.plan,#downloads,.support,.more,.skip,.note{display:none!important}
