@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { slugify, okSlug, assign } from '../src/slugs.mjs';
-import { checkData } from '../src/check.mjs';
-import { webAddress, githubName, verificationCode } from '../src/config.mjs';
+import { checkData, checkCoverage, NATIONAL, STATES } from '../src/check.mjs';
+import { webAddress, siteAddress, githubName, verificationCode } from '../src/config.mjs';
 
 test('a new place always gets a usable address, whatever it is called', () => {
   const names = { long: 'Autonomous Region of ' + 'Very Long Official Name '.repeat(20), api: 'API', year: '2027', odd: '???', twin: 'Bavaria', twin2: 'Bavaria' };
@@ -25,7 +25,10 @@ test('settings are understood however they are written', () => {
   for (const s of ['ko-fi.com/name', '//ko-fi.com/name', ' https://ko-fi.com/name ']) assert.equal(webAddress(s), 'https://ko-fi.com/name');
   for (const s of ['name', '@name', ' name ', 'github.com/sponsors/name', 'https://github.com/sponsors/name?o=x', 'https://www.github.com/name/']) assert.equal(githubName(s), 'name');
   for (const s of ['abc-1_2', '<meta name="google-site-verification" content="abc-1_2" />', "<meta content='abc-1_2'>"]) assert.equal(verificationCode(s), 'abc-1_2');
-  for (const f of [webAddress, githubName, verificationCode]) for (const s of ['', '  ', undefined, null]) assert.equal(f(s), '');
+  for (const s of ['example.org', 'https://example.org/', ' HTTPS://Example.org// ']) assert.equal(siteAddress(s), 'https://example.org');
+  assert.equal(siteAddress('https://feiertage-übersicht.de/ä b/'), 'https://xn--feiertage-bersicht-v6b.de/%C3%A4%20b');
+  for (const s of ['http://', 'https://a b', 'none yet']) assert.equal(siteAddress(s), '', s);
+  for (const f of [webAddress, siteAddress, githubName, verificationCode]) for (const s of ['', '  ', undefined, null]) assert.equal(f(s), '');
 });
 
 // --- the data check ------------------------------------------------------------------------------
@@ -67,9 +70,12 @@ test('the data check refuses anything that could reach a file name, a tag or a n
     'years with a gap': (d) => { d.meta.years = [2026, 2028]; },
     'a hundred years': (d) => { d.meta.years = Array.from({ length: 100 }, (_, i) => 2026 + i); },
     'a date with markup': (d) => { d.XX.regions[''][2026][0][0] = '2026-01-01"><script>'; },
-    'a date that does not exist': (d) => { d.XX.regions[''][2026][0][0] = '2026-13-01'; },
+    'a month that does not exist': (d) => { d.XX.regions[''][2026][0][0] = '2026-13-01'; },
+    'a day that does not exist': (d) => { d.XX.regions[''][2026][1][0] = '2026-02-29'; },
+    'the same date twice': (d) => { d.XX.regions[''][2026][1][0] = '2026-01-01'; },
     'a date in another year': (d) => { d.XX.regions[''][2026][0][0] = '2027-01-01'; },
     'a year that is no year': (d) => { d.XX.regions['']['20x6'] = []; },
+    'a year that was not asked for': (d) => { d.XX.regions[''][2029] = []; },
     'flags out of range': (d) => { d.XX.regions[''][2026][0][1] = 9; },
     'a name that is no text': (d) => { d.XX.regions[''][2026][0][2] = { _: ['x'] }; },
     'a holiday without a name': (d) => { d.XX.regions[''][2026][0][2] = { en: 'x' }; },
@@ -80,6 +86,8 @@ test('the data check refuses anything that could reach a file name, a tag or a n
     'a worked day that is no date': (d) => { d.XX.workdays[''] = ['soon']; },
     'a negative count': (d) => { d.XX.lieu[''][2026] = -1; },
     'a region code that hides': (d) => { d.XX.regions = JSON.parse('{"":{"2026":[]},"__proto__":{"2026":[]}}'); },
+    'a region code that every object knows': (d) => { d.XX.regions.constructor = {}; },
+    'thousands of regions': (d) => { d.meta.countries = ['XX', 'XY', 'XZ', 'YA', 'YB', 'YC']; for (const cc of d.meta.countries) d[cc] = { ...d.XX, code: cc, regions: { '': {}, ...Object.fromEntries(Array.from({ length: 399 }, (_, i) => [`R${i}`, {}])) } }; },
     'a region code with a line break': (d) => { d.XX.regions['A\nB'] = {}; },
     'no national holidays': (d) => { delete d.XX.regions['']; },
     'other days in the wrong shape': (d) => { d.XX.others.A[2026] = [['2026-08-15', 0, { _: 'x' }]]; },
@@ -90,5 +98,46 @@ test('the data check refuses anything that could reach a file name, a tag or a n
     const d = good();
     spoil(d);
     assert.throws(() => run(d), /^Error: holiday data: /, what);
+  }
+});
+
+// --- is anything missing? --------------------------------------------------------------------------
+/** Data as complete as it was in December 2026: 246 countries, about 660 regions, 13 or so holidays a year. */
+function complete() {
+  const years = [2026, 2027, 2028], data = {}, letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+  const codes = [...new Set([...Object.keys(STATES), ...Object.keys(NATIONAL), ...letters.flatMap((a) => letters.map((b) => a + b))])].slice(0, 246);
+  codes.forEach((code, i) => {
+    const days = [...new Set([...Array.from({ length: 13 }, (_, m) => `${String(m % 12 + 1).padStart(2, '0')}-${m < 12 ? '10' : '20'}`), NATIONAL[code] || '01-10'])].sort();
+    const rows = () => Object.fromEntries(years.map((y) => [y, days.map((d) => [`${y}-${d}`, 3, { _: 'Dag', en: 'Day' }])]));
+    const regions = Array.from({ length: STATES[code] ?? (i < 34 ? 20 : 0) }, (_, k) => `R${k}`);
+    data[code] = { code, weekend: i < 20 ? [4, 5] : [5, 6], others: i < 63 ? { '': { 2026: [] } } : {}, regionNames: Object.fromEntries(regions.map((r) => [r, `Region ${r}`])),
+      regions: Object.fromEntries(['', ...regions].map((r) => [r, rows()])) };
+  });
+  return { years, data };
+}
+
+test('complete data passes, and a release that lost something is refused', () => {
+  const whole = complete();
+  checkCoverage(whole.years, whole.data);
+  const each = (d, f) => Object.values(d).forEach(f), national = (c, f) => { for (const [y, rows] of Object.entries(c.regions[''])) c.regions[''][y] = rows.map(f).filter(Boolean); };
+  const lost = {
+    'countries with holidays': (d) => Object.keys(d).slice(-13).forEach((cc) => delete d[cc]),
+    'countries with holidays in every year': (d) => Object.values(d).slice(-30).forEach((c) => { c.regions[''][2028] = []; }),
+    'holidays in the year with the fewest': (d) => each(d, (c) => c.regions[''][2027].splice(5, 3)),
+    'regions': (d) => Object.values(d).slice(10, 14).forEach((c) => { c.regions = { '': c.regions[''] }; }),
+    'regions with a name': (d) => each(d, (c) => { for (const r of Object.keys(c.regionNames)) c.regionNames[r] = r; }),
+    'countries with holiday names in English': (d) => each(d, (c) => national(c, ([day, flags, n]) => [day, flags, { _: n._ }])),
+    'countries with estimated dates in the last year': (d) => each(d, (c) => national(c, ([day, , n]) => [day, 2, n])),
+    'countries with moved holidays or days in lieu': (d) => each(d, (c) => national(c, ([day, , n]) => [day, 1, n])),
+    'countries with days off for some people only': (d) => each(d, (c) => { c.others = {}; }),
+    'countries with a weekend on Friday': (d) => each(d, (c) => { c.weekend = [5, 6]; }),
+    'national days on their date': (d) => ['US', 'GB', 'DE', 'FR'].forEach((cc) => national(d[cc], (h) => (h[0].endsWith(NATIONAL[cc]) && h[0].startsWith('2028') ? null : h))),
+    'large countries with holidays in every year': (d) => { delete d.FR; },
+    'federal countries with their states': (d) => { d.US.regions = { '': d.US.regions[''] }; },
+  };
+  for (const [what, lose] of Object.entries(lost)) {
+    const { years, data } = complete();
+    lose(data);
+    assert.throws(() => checkCoverage(years, data), (err) => err.message.startsWith('holiday data: incomplete: ') && err.message.includes(` ${what} (`), what);
   }
 });

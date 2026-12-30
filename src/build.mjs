@@ -10,20 +10,26 @@ import { makeCalendar, optimize, longWeekends, bridges, workingDays } from './li
 import { buildIcs } from './lib/ics.mjs';
 import { esc, fmtLong, fmtWeekday, fmtRange, monthName, weekdayNames, breakRows, breaksHead } from './lib/view.mjs';
 import { slugify, RESERVED, assign } from './slugs.mjs';
-import { checkData } from './check.mjs';
-import { webAddress, githubName, verificationCode } from './config.mjs';
+import { checkData, checkCoverage } from './check.mjs';
+import { webAddress, siteAddress, githubName, verificationCode } from './config.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const json = (p) => JSON.parse(read(p));
 const cfg = json('site.config.json'), meta = json('build/data/meta.json');
-// The holiday data comes from outside code: nothing is rendered from it before its shape is checked.
+// The holiday data comes from outside code: nothing is rendered from it before it is checked. Its
+// form is right, its years are the ones due today, and nothing is missing.
 const DATA = checkData(meta, (cc) => json(`build/data/countries/${cc}.json`));
+const LAST_YEAR = new Date().getFullYear() + cfg.yearsAhead, FIRST_YEAR = Math.max(cfg.firstYear, LAST_YEAR - cfg.maxYears + 1);
+if (meta.years[0] !== FIRST_YEAR || meta.years.at(-1) !== LAST_YEAR) throw new Error(`holiday data: made for ${meta.years[0]}-${meta.years.at(-1)}, not for ${FIRST_YEAR}-${LAST_YEAR}`);
+checkCoverage(meta.years, DATA);
 
 // Where the site lives: a custom URL from the config, or the repository's GitHub Pages address.
 const [owner = '', repoName = ''] = (process.env.GITHUB_REPOSITORY || '').split('/');
 const pagesUrl = owner && `https://${owner.toLowerCase()}.github.io${repoName.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : `/${repoName}`}`;
-const SITE = (webAddress(cfg.siteUrl) || process.env.SITE_URL || pagesUrl || 'http://localhost:8080').replace(/\/+$/, '');
+const ownSite = siteAddress(cfg.siteUrl);
+if (cfg.siteUrl && !ownSite) console.log('::warning::"siteUrl" in site.config.json is not a web address, so it is ignored.');
+const SITE = ownSite || siteAddress(process.env.SITE_URL || pagesUrl || 'http://localhost:8080');
 const BASE = new URL(`${SITE}/`).pathname;
 const SOURCE = webAddress(cfg.sourceUrl) || (owner ? `https://github.com/${owner}/${repoName}` : '');
 const OUT = path.join(ROOT, 'dist');
@@ -84,8 +90,6 @@ const cap = (s, locale) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
  *  a country without any holiday (uninhabited islands, holidays suspended) is left out. */
 const yearsOf = (cc, sd) => YEARS.filter((y) => (DATA[cc].regions[sd]?.[y] || []).length > 0);
 const nearestYear = (cc, sd, y) => { const ys = yearsOf(cc, sd); return ys.includes(y) ? y : ys.filter((x) => x < y).at(-1) ?? ys[0]; };
-const ALL = meta.countries.filter((cc) => yearsOf(cc, '').length);
-const LIVE = new Set(ALL);
 /** Weekend weekdays (Monday = 0): a few regions rest on other days than their country. */
 const weekendOf = (cc, sd, year) => DATA[cc].weekends?.[sd]?.[year] || DATA[cc].weekend;
 const display = new Map();
@@ -98,6 +102,10 @@ const cname = (lang, cc) => {
   }
   return display.get(key);
 };
+/** Codes that stand for no country get no pages: those without a name, and the few that have one ("Pseudo-Accents"). */
+const NO_COUNTRY = /^(AA|EU|EZ|Q[M-Z]|UN|X[A-JL-Z]|ZZ)$/; // XK is Kosovo
+const ALL = meta.countries.filter((cc) => yearsOf(cc, '').length && !NO_COUNTRY.test(cc) && cname('en', cc) !== cc);
+const LIVE = new Set(ALL);
 const sname = (cc, sd) => DATA[cc].regionNames?.[sd] || sd;
 /** Days that are free for some people only: [[iso, names], ...]. Never used in the figures. */
 const others = (cc, sd, year) => DATA[cc].others?.[sd]?.[year] || [];
@@ -110,7 +118,8 @@ const OWN = Object.fromEntries(ALL.map((cc) => [cc, subdivs(cc).filter((sd) => y
 const COUNTRIES = Object.fromEntries(LANG_LIST.map((l) => [l,
   l === 'en' ? ALL : [...new Set([...(NATIVE[l] || []), ...COMMON])].filter((cc) => LIVE.has(cc))]));
 const COUNTRY_SET = Object.fromEntries(LANG_LIST.map((l) => [l, new Set(COUNTRIES[l])]));
-const hasRegions = (lang, cc) => OWN[cc].length > 0 && (lang === 'en' || (NATIVE[lang] || []).includes(cc));
+const showsRegions = (lang, cc) => lang === 'en' || (NATIVE[lang] || []).includes(cc);
+const hasRegions = (lang, cc) => OWN[cc].length > 0 && showsRegions(lang, cc);
 const hasPage = (lang, cc, sd) => COUNTRY_SET[lang].has(cc) && (!sd || (hasRegions(lang, cc) && OWN[cc].includes(sd)));
 const localeFor = (lang, cc) => (lang === 'en' ? (MONTH_FIRST.has(cc) ? 'en-US' : 'en-GB') : LANGS[lang].locale);
 
@@ -128,7 +137,7 @@ for (const lang of LANG_LIST) {
   });
 }
 for (const cc of ALL) { // region addresses (shared by all languages) and file-safe ids for the API and feeds
-  RSLUG[cc] = assign(FROZEN.regions?.[cc], subdivs(cc), (sd, used) => {
+  RSLUG[cc] = assign(FROZEN.regions?.[cc], OWN[cc], (sd, used) => {
     let s = slugify(sname(cc, sd)) || slugify(sd) || 'region';
     if (/^\d{4}$/.test(s)) s = `r-${s}`;
     return used.has(s) ? `${s}-${slugify(sd) || used.size}` : s;
@@ -136,10 +145,11 @@ for (const cc of ALL) { // region addresses (shared by all languages) and file-s
   if (Object.keys(RSLUG[cc]).length) KEPT.regions[cc] = RSLUG[cc];
   const ids = new Set();
   SAFE[cc] = { '': cc };
-  for (const sd of subdivs(cc)) {
-    let id = `${cc}-${sd.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
-    if (ids.has(id)) id += `-${ids.size}`;
-    ids.add(id); SAFE[cc][sd] = id;
+  for (const sd of [...subdivs(cc), ...Object.keys(RSLUG[cc]).filter((code) => !DATA[cc].regions[code])]) { // the codes of today first
+    const base = `${cc}-${sd.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x'}`;
+    let id = base;
+    for (let n = 2; ids.has(id.toLowerCase()); n++) id = `${base}-${n}`;
+    ids.add(id.toLowerCase()); SAFE[cc][sd] = id;
   }
 }
 for (const [lang, map] of Object.entries(FROZEN.countries || {})) { // languages switched off keep their addresses too
@@ -148,6 +158,8 @@ for (const [lang, map] of Object.entries(FROZEN.countries || {})) { // languages
 for (const [cc, map] of Object.entries(FROZEN.regions || {})) {
   if (!KEPT.regions[cc] && /^[A-Z]{2}$/.test(cc)) KEPT.regions[cc] = assign(map, [], () => '');
 }
+/** The region that took over the name of another one: the same place under a new code. */
+const heirOf = (cc, sd) => OWN[cc].find((other) => other !== sd && slugify(sname(cc, other)) === RSLUG[cc][sd]);
 const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k] && typeof o[k] === 'object' ? sorted(o[k]) : o[k]]));
 fs.writeFileSync(path.join(ROOT, 'build/data/slugs.json'), `${JSON.stringify(sorted(KEPT), null, 1)}\n`);
 const href = (rel) => BASE + rel, abs = (rel) => `${SITE}/${rel}`;
@@ -160,7 +172,8 @@ const factCache = new Map();
 function facts(cc, sd, year) {
   const key = `${cc}|${sd}|${year}`;
   if (factCache.has(key)) return factCache.get(key);
-  const c = DATA[cc], reg = c.regions[sd], rows = reg[year] || [], weekend = weekendOf(cc, sd, year), worked = c.workdays?.[sd] || [];
+  const c = DATA[cc], reg = c.regions[sd], rows = reg[year] || [], weekend = weekendOf(cc, sd, year);
+  const worked = (c.workdays?.[sd] || []).filter((d) => weekend.includes(dow(toDay(d)))); // any other day is worked anyway
   const around = [...(reg[year - 1] || []), ...rows, ...(reg[year + 1] || [])].map((h) => h[0]);
   const cal = makeCalendar(year, weekend, around, worked);
   const inside = (d) => toDay(d) >= cal.start && toDay(d) < cal.start + cal.n;
@@ -171,7 +184,7 @@ function facts(cc, sd, year) {
     plans: Object.fromEntries(BUDGETS.map((b) => [b, optimize(cal, b)])),
     onWeekend: rows.length - free,
     // Days in lieu and swapped days are rows of the table, but no public holidays of their own.
-    lieu: Math.min(c.lieu?.[sd]?.[year] || 0, free),
+    lieu: Math.min(c.lieu?.[sd]?.[year] || 0, free, Math.max(0, rows.length - 1)),
     nearby: around.filter((d) => +d.slice(0, 4) !== year && inside(d)),
     worked: worked.filter(inside), // weekend days that are worked
   };
@@ -349,10 +362,29 @@ function yearPage(lang, cc, sd, year) {
   });
 }
 
-/** The address of a year that is no longer kept leads on to the country page instead of ending in "not found". */
-function retiredPage(lang, cc, sd, year) {
-  const to = pHub(lang, cc), title = tr(lang, 'hub_title', { region: cname(lang, cc), y1: Y1, y2: Y2 }, cc);
-  put(`${pYear(lang, cc, sd, year)}index.html`, `<!doctype html><html lang="${LANGS[lang].tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+/**
+ * An address that was handed out once always leads somewhere. A year that is no longer kept and a
+ * region that has no page of its own any more lead to the country page, a region with a new code
+ * to its new address, and a country that is gone to the home page.
+ */
+function forwards(lang) {
+  for (const cc of Object.keys(SLUG[lang])) {
+    const here = COUNTRY_SET[lang].has(cc), hub = pHub(lang, cc);
+    if (!here) forward(lang, hub, pHome(lang));
+    for (const [sd, slug] of [['', ''], ...(showsRegions(lang, cc) ? Object.entries(KEPT.regions[cc] || {}) : [])]) {
+      const heir = here && slug && heirOf(cc, sd);
+      for (let y = cfg.firstYear; y <= Y2; y++) {
+        const rel = `${hub}${slug && `${slug}/`}${y}/`;
+        if (sizes.has(`${rel}index.html`)) continue;
+        if (heir && yearsOf(cc, heir).includes(y)) forward(lang, rel, pYear(lang, cc, heir, y), cc);
+        else forward(lang, rel, here ? hub : pHome(lang), here ? cc : '');
+      }
+    }
+  }
+}
+function forward(lang, rel, to, cc = '') {
+  const vars = { region: cc && cname(lang, cc), n: COUNTRIES[lang].length, y1: Y1, y2: Y2 }, title = tr(lang, cc ? 'hub_title' : 'home_title', vars, cc);
+  put(`${rel}index.html`, `<!doctype html><html lang="${LANGS[lang].tag}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
     `<title>${esc(title)}</title><link rel="canonical" href="${abs(to)}"><meta http-equiv="refresh" content="0;url=${href(to)}"></head><body><h1><a href="${href(to)}">${esc(title)}</a></h1></body></html>`);
 }
 
@@ -434,7 +466,8 @@ function aboutPage() {
 }
 
 function apiPage() {
-  const sample = JSON.stringify(apiDoc('BE', '', THIS_YEAR), null, 1).split('\n').slice(0, 22).join('\n');
+  const cc = LIVE.has('BE') ? 'BE' : ALL[0];
+  const sample = JSON.stringify(apiDoc(cc, '', nearestYear(cc, '', THIS_YEAR)), null, 1).split('\n').slice(0, 22).join('\n');
   const body = `<h1>Public holiday API and calendar feeds</h1>
 <p class="lead">Static JSON files and iCalendar feeds for ${ALL.length} countries and their regions. No key, no sign-up, no rate limit beyond fair use, and cross-origin requests are allowed.</p>
 <h2>JSON</h2>
@@ -489,12 +522,13 @@ function machineOutputs() {
       subdivisions: subdivs(cc).map((sd) => ({ id: SAFE[cc][sd], code: sd, name: sname(cc, sd),
         ...(same(weekendOf(cc, sd, Y2), weekendOf(cc, '', Y2)) ? {} : { weekend: weekendOf(cc, sd, Y2).map(isoWeekday) }),
         ...(same(yearsOf(cc, sd), years) ? {} : { years: yearsOf(cc, sd) }) })) });
-    for (const sd of ['', ...subdivs(cc)]) {
-      const id = SAFE[cc][sd];
+    // People subscribe to feeds and build on the API, so a code that was replaced goes on working.
+    const replaced = Object.keys(RSLUG[cc]).filter((sd) => !c.regions[sd] && heirOf(cc, sd)).map((sd) => [SAFE[cc][sd], heirOf(cc, sd)]);
+    for (const [id, sd] of [...['', ...subdivs(cc)].map((code) => [SAFE[cc][code], code]), ...replaced]) {
       for (const y of yearsOf(cc, sd)) put(`api/v1/${id}/${y}.json`, JSON.stringify(apiDoc(cc, sd, y)));
-      // One feed per language that has a page for the place, with the holiday names of that language.
+      // One feed per language that shows the place, with the holiday names of that language.
       for (const l of LANG_LIST) {
-        if (l !== 'en' && !hasPage(l, cc, sd)) continue;
+        if (!COUNTRY_SET[l].has(cc) || (sd && !showsRegions(l, cc))) continue;
         const place = `${sd ? `${sname(cc, sd)}, ` : ''}${cname(l, cc)}`;
         put(`ics/${l === 'en' ? '' : `${l}/`}${id}.ics`, buildIcs({ name: `${place}${tr(l, 'colon')} ${tr(l, 'st_hol', undefined, cc)}`, id, year: Y1,
           holidays: feedYears.flatMap((y) => (c.regions[sd][y] || []).map((h) => ({ date: h[0], name: hname(cc, h, l).primary }))) }));
@@ -526,6 +560,8 @@ function assets() {
   for (const l of LANG_LIST) put(`assets/t/${l}.json`, JSON.stringify(Object.fromEntries(Object.entries(STRINGS[l]).filter(([k]) => CLIENT.test(k)))));
   if (cfg.indexNowKey) put(`${cfg.indexNowKey}.txt`, cfg.indexNowKey);
   put('.nojekyll', '');
+  const { hostname, pathname } = new URL(`${SITE}/`); // this file tells GitHub Pages about a domain of one's own
+  if (ownSite && pathname === '/' && !hostname.endsWith('.github.io')) put('CNAME', `${hostname}\n`);
 }
 
 // --- run -------------------------------------------------------------------------------------------
@@ -536,9 +572,9 @@ for (const lang of LANG_LIST) {
     hubPage(lang, cc);
     for (const sd of ['', ...(hasRegions(lang, cc) ? OWN[cc] : [])]) {
       for (const y of yearsOf(cc, sd)) yearPage(lang, cc, sd, y);
-      for (let y = cfg.firstYear; y < Y1; y++) retiredPage(lang, cc, sd, y);
     }
   }
+  forwards(lang);
 }
 aboutPage();
 apiPage();

@@ -156,10 +156,9 @@ test('browser modules only import files that are shipped', () => {
   }
 });
 
+const recorded = () => { try { return JSON.parse(fs.readFileSync(new URL('../data/slugs.json', import.meta.url), 'utf8')); } catch { return {}; } };
 test('no page address that was handed out before has changed', () => {
-  const frozenFile = new URL('../data/slugs.json', import.meta.url);
-  if (!fs.existsSync(frozenFile)) return;
-  const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8'));
+  const frozen = recorded();
   const kept = JSON.parse(fs.readFileSync(new URL('../build/data/slugs.json', import.meta.url), 'utf8'));
   const moved = [];
   for (const group of ['countries', 'regions']) {
@@ -170,4 +169,16 @@ test('no page address that was handed out before has changed', () => {
     }
   }
   assert.deepEqual(moved, []);
+});
+
+test('every address that was handed out before still leads somewhere', () => {
+  const { countries = {}, regions = {} } = recorded(), { years } = JSON.parse(read('api/v1/index.json')), dead = [];
+  for (const [lang, places] of Object.entries(countries)) {
+    if (!files.has(`${lang}/index.html`)) continue; // a language that was switched off
+    for (const [cc, slug] of Object.entries(places)) {
+      const at = [`${lang}/${slug}`, ...years.flatMap((y) => ['', ...(lang === 'en' ? Object.values(regions[cc] || {}) : [])].map((r) => `${lang}/${slug}/${r && `${r}/`}${y}`))];
+      dead.push(...at.filter((a) => !files.has(`${a}/index.html`)));
+    }
+  }
+  report(dead);
 });
