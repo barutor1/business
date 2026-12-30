@@ -24,7 +24,7 @@ const attr = (tag, name) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1];
 
 const meta = new Map(); // file -> { canonical, alternates }
 test('pages are complete and every internal link resolves', () => {
-  const problems = [];
+  const problems = [], boxes = new Set();
   assert.ok(html.length > 1000, `only ${html.length} pages`);
   for (const need of ['index.html', '404.html', 'sitemap.xml', 'robots.txt', '.nojekyll', 'assets/app.js', 'assets/style.css', 'api/v1/index.json']) {
     if (!files.has(need)) problems.push(`missing ${need}`);
@@ -50,6 +50,9 @@ test('pages are complete and every internal link resolves', () => {
       const target = rel === '' ? 'index.html' : rel.endsWith('/') ? `${rel}index.html` : rel;
       if (!files.has(target)) bad(`broken link ${url}`);
     }
+    const box = src.includes(' id="support"');
+    boxes.add(box);
+    if (box !== src.includes('href="#support"')) bad('the support box and its menu link do not go together');
     const canonical = /<link rel="canonical" href="([^"]+)">/.exec(src)?.[1];
     const alternates = [...src.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)].map((m) => [m[1], m[2]]);
     if (f.endsWith('/index.html')) {
@@ -57,6 +60,7 @@ test('pages are complete and every internal link resolves', () => {
       meta.set(canonical, alternates);
     }
   }
+  if (boxes.size > 1) problems.push('the support box is on some pages only');
   report(problems);
 });
 

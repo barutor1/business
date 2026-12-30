@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { slugify, okSlug, assign } from '../src/slugs.mjs';
 import { checkData, checkCoverage, NATIONAL, STATES } from '../src/check.mjs';
 import { webAddress, siteAddress, githubName, verificationCode } from '../src/config.mjs';
+import { readAnswer, sponsorsPageOpen } from '../src/sponsors.mjs';
 
 test('a new place always gets a usable address, whatever it is called', () => {
   const names = { long: 'Autonomous Region of ' + 'Very Long Official Name '.repeat(20), api: 'API', year: '2027', odd: '???', twin: 'Bavaria', twin2: 'Bavaria' };
@@ -29,6 +30,53 @@ test('settings are understood however they are written', () => {
   assert.equal(siteAddress('https://feiertage-übersicht.de/ä b/'), 'https://xn--feiertage-bersicht-v6b.de/%C3%A4%20b');
   for (const s of ['http://', 'https://a b', 'none yet']) assert.equal(siteAddress(s), '', s);
   for (const f of [webAddress, siteAddress, githubName, verificationCode]) for (const s of ['', '  ', undefined, null]) assert.equal(f(s), '');
+});
+
+// --- is the sponsors page open? --------------------------------------------------------------------
+const answer = (status, path, title) => ({ status, url: `https://github.com${path}`, html: `<!DOCTYPE html><html><head>\n  <title>${title}</title></head><body>Sponsor</body></html>` });
+const OPEN = answer(200, '/sponsors/Some-One', 'Sponsor @some-one on GitHub Sponsors · GitHub');
+const PROFILE = answer(200, '/some-one', 'some-one (Some Body) · GitHub');
+const BUSY = answer(429, '/sponsors/some-one', 'Too many requests · GitHub');
+
+test('a sponsors page is told from everything else that GitHub may answer', () => {
+  const cases = [
+    [true, OPEN],
+    [true, answer(200, '/sponsors/some-one/', 'Become a sponsor to Some Body')],
+    [false, PROFILE], // not enrolled, or not approved yet
+    [false, answer(200, '/sponsors/some-one', 'some-one (Sponsor Me) · GitHub')],
+    [false, answer(200, '/sponsors/some-one', 'Some-One · GitHub')],
+    [false, answer(404, '/sponsors/some-one', 'Page not found · GitHub')],
+    [null, answer(200, '/login', 'Sign in to GitHub · GitHub')],
+    [null, answer(200, '/sponsors/some-one-else', 'Sponsor @some-one-else on GitHub Sponsors · GitHub')],
+    [null, answer(200, '/sponsors/some-one', 'Just a moment')],
+    [null, answer(200, '/sponsors/some-one', '')],
+    [null, answer(403, '/sponsors/some-one', 'Sponsor')],
+    [null, BUSY],
+    [null, answer(502, '/sponsors/some-one', 'Unicorn! · GitHub')],
+  ];
+  for (const [expected, a] of cases) assert.equal(readAnswer('some-one', a), expected, `${a.status} ${a.url} ${a.html}`);
+});
+
+test('the sponsors page is linked once it opens and stays linked until it is closed for certain', async () => {
+  const look = async (before, ...answers) => {
+    let asked = 0;
+    const get = async (url) => {
+      assert.equal(url, 'https://github.com/sponsors/some-one');
+      const a = answers[asked++];
+      if (!a) throw new TypeError('fetch failed');
+      return { status: a.status, url: a.url, text: async () => a.html };
+    };
+    return [await sponsorsPageOpen('some-one', before, { get, pause: 0 }), asked];
+  };
+  assert.deepEqual(await look(false, OPEN), [true, 1]);
+  assert.deepEqual(await look(true, OPEN), [true, 1]);
+  assert.deepEqual(await look(false, PROFILE), [false, 1]);
+  assert.deepEqual(await look(false, BUSY, null, OPEN), [true, 3]);
+  assert.deepEqual(await look(false, BUSY, PROFILE), [false, 2]);
+  assert.deepEqual(await look(true, PROFILE, OPEN), [true, 2]);
+  assert.deepEqual(await look(true, PROFILE, PROFILE, PROFILE), [false, 3]);
+  assert.deepEqual(await look(true, PROFILE, PROFILE, BUSY), [null, 3]);
+  assert.deepEqual(await look(false), [null, 3]);
 });
 
 // --- the data check ------------------------------------------------------------------------------

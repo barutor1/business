@@ -40,10 +40,12 @@ Two things keep it safe to leave alone:
 
 - **Hosting:** GitHub Pages serves the `gh-pages` branch. On a free GitHub plan the repository
   must be public. Settings → Pages → Deploy from a branch → `gh-pages`.
-- **Getting paid:** put a donation or crowdfunding link in `site.config.json` (`support.url`), a
-  GitHub Sponsors user name (`support.sponsors`), or both. The support box and its menu link
-  appear on every page at the next build. They stay hidden while both are empty. (GitHub Pages
-  allows such links; it does not allow using a site mainly as a shop.)
+- **Getting paid:** sign up for [GitHub Sponsors](https://github.com/sponsors) with the account named
+  in `site.config.json` (`support.sponsors`). Every run checks whether that Sponsors page is open to
+  the public; the support box and its menu link appear on every page with the first run after GitHub
+  has approved it, and go away if the page is ever closed. Sponsors need a GitHub account; a donation
+  or crowdfunding link for everybody else goes in `support.url` and shows at the next build. (GitHub
+  Pages allows such links; it does not allow using a site mainly as a shop.)
 - **Search engines:** changed pages are reported to Bing, Yandex and others on every run. Google
   learns about a site from links or from Search Console: add the site there, put the code or the
   tag it gives you in `verification.google` and submit `sitemap.xml`. (At a `github.io/<repository>`

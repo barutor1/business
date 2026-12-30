@@ -28,8 +28,17 @@ def packages():
             and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name) and re.fullmatch(r"[0-9][0-9A-Za-z.]{0,39}", number)}
 
 
+def sponsors():
+    """The GitHub Sponsors page this build links to, for the next one, should it not be able to tell."""
+    try:
+        name = open("build/data/sponsors.txt", encoding="utf-8").read(100).strip()
+    except (OSError, ValueError):
+        return ""
+    return name if re.fullmatch(r"[A-Za-z0-9-]{1,39}", name) else ""
+
+
 status = {"lastRun": datetime.date.today().isoformat(), "holidays": version, "with": packages(), "site": site,
-          "pages": sum(1 for _ in open("build/data/urls.txt")), "indexed": indexed}
+          "pages": sum(1 for _ in open("build/data/urls.txt")), "indexed": indexed, "sponsors": sponsors()}
 with open("status.json", "w") as out:
     out.write(json.dumps(status, indent=2) + "\n")
 

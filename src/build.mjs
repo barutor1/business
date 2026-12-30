@@ -12,6 +12,7 @@ import { esc, fmtLong, fmtWeekday, fmtRange, monthName, weekdayNames, breakRows,
 import { slugify, RESERVED, assign } from './slugs.mjs';
 import { checkData, checkCoverage } from './check.mjs';
 import { webAddress, siteAddress, githubName, verificationCode } from './config.mjs';
+import { sponsorsPageOpen } from './sponsors.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -225,13 +226,21 @@ const put = (rel, content) => {
 const written = (rel) => fs.readFileSync(path.join(TMP, rel));
 const jsonScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 const SUPPORT = { url: webAddress(cfg.support?.url), sponsors: githubName(cfg.support?.sponsors) };
+if (SUPPORT.sponsors) { // linked only while the page is open; when that cannot be seen, it stays as it was
+  let last;
+  try { last = json('status.json')?.sponsors; } catch { /* no usable record */ }
+  const before = last === SUPPORT.sponsors, open = await sponsorsPageOpen(SUPPORT.sponsors, before);
+  console.log(open === null ? `::warning::Could not see whether the GitHub Sponsors page is open. It stays ${before ? 'linked' : 'unlinked'}.`
+    : `The GitHub Sponsors page is ${open ? 'open: every page links to it' : 'not open: it is not linked'}.`);
+  if (!(open ?? before)) SUPPORT.sponsors = '';
+}
 const supported = SUPPORT.url || SUPPORT.sponsors;
 
 function supportBox(t) {
   if (!supported) return '';
   return `<aside class="support" id="support"><h2>${esc(t('support_h'))}</h2><p>${esc(t('support_p'))}</p><p class="buttons">${
     SUPPORT.url ? `<a class="btn primary" href="${esc(SUPPORT.url)}" rel="noopener">${esc(t('support_btn'))}</a>` : ''}${
-    SUPPORT.sponsors ? `<a class="btn" href="https://github.com/sponsors/${esc(SUPPORT.sponsors)}" rel="noopener">${esc(t('support_gh'))}</a>` : ''}</p></aside>`;
+    SUPPORT.sponsors ? `<a class="btn${SUPPORT.url ? '' : ' primary'}" href="https://github.com/sponsors/${esc(SUPPORT.sponsors)}" rel="noopener">${esc(t('support_gh'))}</a>` : ''}</p></aside>`;
 }
 
 function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = true }) {
@@ -602,4 +611,5 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.renameSync(TMP, OUT);
 fs.writeFileSync(path.join(ROOT, 'build/data/urls.txt'), pages.map((p) => abs(p.rel)).join('\n') + '\n');
 fs.writeFileSync(path.join(ROOT, 'build/data/site.txt'), `${SITE}\n`);
+fs.writeFileSync(path.join(ROOT, 'build/data/sponsors.txt'), `${SUPPORT.sponsors}\n`); // for status.json
 console.log(`${pages.length} pages, ${sizes.size} files, ${(bytes / 1048576).toFixed(1)} MB -> dist/ (${SITE}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
