@@ -1,8 +1,11 @@
 {
   "lastRun": "2026-12-30",
   "holidays": "0.111",
+  "with": {
+    "python-dateutil": "4.0.0",
+    "tzdata": "2026.6"
+  },
   "site": "https://barutor1.github.io/business",
   "pages": 4685,
-  "countries": 250,
   "indexed": false
 }
