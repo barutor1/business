@@ -21,8 +21,7 @@ safe=(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c submodule.recurse=f
 changed=build/data/changed.txt
 
 # Only plain files and folders are published: no links, no pipes, nothing of git's own.
-find dist build/data ! -type f ! -type d -delete
-find dist build/data -name '.git*' -prune -exec rm -rf -- {} +
+python3 -I build/clean.py dist build/data
 site=$(head -n 1 build/data/site.txt)
 version=$(python3 -I -c "import json; print(json.load(open('build/data/meta.json'))['holidaysVersion'])")
 if ! [[ "$site" =~ ^https?://[A-Za-z0-9._/:-]+$ && "$version" =~ ^[0-9][0-9A-Za-z.]*$ && -f dist/index.html && -s build/data/urls.txt ]]; then

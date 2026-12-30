@@ -31,14 +31,18 @@ exec unshare --mount --pid --fork --kill-child --mount-proc --propagation privat
     rmdir /tmp/home
 
     while read -r at; do                     # everything else becomes read-only, in this view only
-      case "$at" in "$home" | /tmp | /dev/shm | /proc | /dev/pts) continue ;; esac
+      case "$at" in "$home" | /tmp | /dev/shm | /proc | /proc/* | /dev/pts) continue ;; esac
       mount -o remount,bind,ro -- "$at" 2>/dev/null || echo "isolate: left as it is: $at" >&2
     done < <(findmnt -rno TARGET)
 
-    IFS=: read -ra dirs <<<"$PATH"           # make sure of it where it matters most
+    IFS=: read -ra dirs <<<"$PATH"           # make sure of it where it matters most, by trying
     for dir in / /etc /opt /usr/share /usr/local/bin "$homes" "${dirs[@]}"; do
-      if [ -d "$dir" ] && as_user test -w "$dir"; then
+      [ -d "$dir" ] || continue
+      probe="$dir/.isolate-probe"
+      if as_user mkdir -- "$probe" 2>/dev/null; then
+        rmdir -- "$probe" 2>/dev/null || true
         echo "isolate: $dir can still be written" >&2
+        findmnt -no TARGET,FSTYPE,VFS-OPTIONS -T "$dir" >&2 || true
         exit 1
       fi
     done
