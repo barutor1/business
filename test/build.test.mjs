@@ -76,6 +76,7 @@ test('the sponsors page is linked once it opens and stays linked until it is clo
   assert.deepEqual(await look(true, PROFILE, OPEN), [true, 2]);
   assert.deepEqual(await look(true, PROFILE, PROFILE, PROFILE), [false, 3]);
   assert.deepEqual(await look(true, PROFILE, PROFILE, BUSY), [null, 3]);
+  assert.deepEqual(await look(true, BUSY, PROFILE, PROFILE), [null, 3]);
   assert.deepEqual(await look(false), [null, 3]);
 });
 

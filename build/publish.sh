@@ -82,11 +82,19 @@ if [ -s "$changed" ]; then
 fi
 
 # 3. Record the run: the data version (the fallback if a later release is broken) and the
-#    page addresses handed out so far (so that none of them ever changes).
+#    page addresses handed out so far (so that none of them ever changes). When the branch was
+#    changed in the meantime, the record goes on top of that change.
 python3 -I build/record.py "$version" "$site" "$indexed"
-git "${safe[@]}" add -- status.json
-if [ -f data/slugs.json ]; then git "${safe[@]}" add -- data/slugs.json; fi
-if ! git "${safe[@]}" diff --cached --quiet; then
+branch=$(git rev-parse --abbrev-ref HEAD)
+for try in 1 2 3; do
+  git "${safe[@]}" add -- status.json
+  if [ -f data/slugs.json ]; then git "${safe[@]}" add -- data/slugs.json; fi
+  if git "${safe[@]}" diff --cached --quiet; then break; fi # nothing new to record
   git "${safe[@]}" commit -q -m "Record build status"
-  git "${safe[@]}" push -q "$remote" "HEAD:$(git rev-parse --abbrev-ref HEAD)" || echo "::warning::Could not record the build status."
-fi
+  if git "${safe[@]}" push -q "$remote" "HEAD:$branch"; then break; fi
+  if [ "$try" = 3 ] || ! git "${safe[@]}" fetch -q --no-recurse-submodules --depth 1 "$remote" "$branch"; then
+    echo "::warning::Could not record the build status."
+    break
+  fi
+  git "${safe[@]}" reset -q FETCH_HEAD # the files stay as they are, only the two above are added again
+done
