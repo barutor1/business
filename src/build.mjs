@@ -11,6 +11,7 @@ import { buildIcs } from './lib/ics.mjs';
 import { esc, fmtLong, fmtWeekday, fmtRange, monthName, weekdayNames, breakRows, breaksHead } from './lib/view.mjs';
 import { slugify, RESERVED, assign } from './slugs.mjs';
 import { checkData } from './check.mjs';
+import { webAddress, githubName, verificationCode } from './config.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -22,9 +23,9 @@ const DATA = checkData(meta, (cc) => json(`build/data/countries/${cc}.json`));
 // Where the site lives: a custom URL from the config, or the repository's GitHub Pages address.
 const [owner = '', repoName = ''] = (process.env.GITHUB_REPOSITORY || '').split('/');
 const pagesUrl = owner && `https://${owner.toLowerCase()}.github.io${repoName.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : `/${repoName}`}`;
-const SITE = (cfg.siteUrl || process.env.SITE_URL || pagesUrl || 'http://localhost:8080').replace(/\/+$/, '');
+const SITE = (webAddress(cfg.siteUrl) || process.env.SITE_URL || pagesUrl || 'http://localhost:8080').replace(/\/+$/, '');
 const BASE = new URL(`${SITE}/`).pathname;
-const SOURCE = cfg.sourceUrl || (owner ? `https://github.com/${owner}/${repoName}` : '');
+const SOURCE = webAddress(cfg.sourceUrl) || (owner ? `https://github.com/${owner}/${repoName}` : '');
 const OUT = path.join(ROOT, 'dist');
 
 // The page years: those the data was exported for. If the site would outgrow its size budget,
@@ -210,13 +211,14 @@ const put = (rel, content) => {
 };
 const written = (rel) => fs.readFileSync(path.join(TMP, rel));
 const jsonScript = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
-const supported = cfg.support?.url || cfg.support?.sponsors;
+const SUPPORT = { url: webAddress(cfg.support?.url), sponsors: githubName(cfg.support?.sponsors) };
+const supported = SUPPORT.url || SUPPORT.sponsors;
 
 function supportBox(t) {
   if (!supported) return '';
-  return `<aside class="support" id="support"><h2>${esc(t('support_h'))}</h2><p>${esc(t('support_p'))}</p><p>${
-    cfg.support.url ? `<a class="btn primary" href="${esc(cfg.support.url)}" rel="noopener">${esc(t('support_btn'))}</a> ` : ''}${
-    cfg.support.sponsors ? `<a class="btn" href="https://github.com/sponsors/${esc(cfg.support.sponsors)}" rel="noopener">${esc(t('support_gh'))}</a>` : ''}</p></aside>`;
+  return `<aside class="support" id="support"><h2>${esc(t('support_h'))}</h2><p>${esc(t('support_p'))}</p><p class="buttons">${
+    SUPPORT.url ? `<a class="btn primary" href="${esc(SUPPORT.url)}" rel="noopener">${esc(t('support_btn'))}</a>` : ''}${
+    SUPPORT.sponsors ? `<a class="btn" href="https://github.com/sponsors/${esc(SUPPORT.sponsors)}" rel="noopener">${esc(t('support_gh'))}</a>` : ''}</p></aside>`;
 }
 
 function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = true }) {
@@ -233,7 +235,7 @@ function page({ lang, cc, rel, alts, title, desc, body, data, crumbs, index = tr
       `<link rel="alternate" hreflang="x-default" href="${abs(xdef)}">` : '') +
     `<meta property="og:type" content="website"><meta property="og:site_name" content="${esc(cfg.brand)}"><meta property="og:title" content="${esc(title)}">` +
     `<meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${abs(rel)}"><meta name="twitter:card" content="summary">` +
-    (cfg.verification?.google && rel === pHome(lang) ? `<meta name="google-site-verification" content="${esc(cfg.verification.google)}">` : '') +
+    (cfg.verification?.google && rel === pHome(lang) ? `<meta name="google-site-verification" content="${esc(verificationCode(cfg.verification.google))}">` : '') +
     `<link rel="icon" href="${BASE}assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="${BASE}assets/style.css">` +
     (ld ? `<script type="application/ld+json">${jsonScript(ld)}</script>` : '') +
     `</head><body><a class="skip" href="#main">${esc(t('skip'))}</a><div class="wrap"><header class="top">` +

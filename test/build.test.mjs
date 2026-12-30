@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { slugify, okSlug, assign } from '../src/slugs.mjs';
 import { checkData } from '../src/check.mjs';
+import { webAddress, githubName, verificationCode } from '../src/config.mjs';
 
 test('a new place always gets a usable address, whatever it is called', () => {
   const names = { long: 'Autonomous Region of ' + 'Very Long Official Name '.repeat(20), api: 'API', year: '2027', odd: '???', twin: 'Bavaria', twin2: 'Bavaria' };
@@ -18,6 +19,13 @@ test('recorded addresses are kept as they are, under any name', () => {
   assert.deepEqual(Object.entries(made).sort(), [['BY', 'bayern'], ['NW', 'bayern-2'], ['__proto__', 'kept-one'], ['bad', 'fresh'],
     ['constructor', 'kept-two'], ['gone', 'old-place']]); // a recorded address that is no address is replaced
   assert.equal(JSON.parse(JSON.stringify(made)).__proto__, 'kept-one'); // survives being written out and read back
+});
+
+test('settings are understood however they are written', () => {
+  for (const s of ['ko-fi.com/name', '//ko-fi.com/name', ' https://ko-fi.com/name ']) assert.equal(webAddress(s), 'https://ko-fi.com/name');
+  for (const s of ['name', '@name', ' name ', 'github.com/sponsors/name', 'https://github.com/sponsors/name?o=x', 'https://www.github.com/name/']) assert.equal(githubName(s), 'name');
+  for (const s of ['abc-1_2', '<meta name="google-site-verification" content="abc-1_2" />', "<meta content='abc-1_2'>"]) assert.equal(verificationCode(s), 'abc-1_2');
+  for (const f of [webAddress, githubName, verificationCode]) for (const s of ['', '  ', undefined, null]) assert.equal(f(s), '');
 });
 
 // --- the data check ------------------------------------------------------------------------------

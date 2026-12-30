@@ -37,12 +37,13 @@ every address handed out, whatever later data calls the place.
 
 - **Hosting:** GitHub Pages serves the `gh-pages` branch. On a free GitHub plan the repository
   must be public. Settings → Pages → Deploy from a branch → `gh-pages`.
-- **Getting paid:** put a payment or donation link in `site.config.json` (`support.url`), a
+- **Getting paid:** put a donation or crowdfunding link in `site.config.json` (`support.url`), a
   GitHub Sponsors user name (`support.sponsors`), or both. The support box and its menu link
-  appear on every page at the next build. They stay hidden while both are empty.
+  appear on every page at the next build. They stay hidden while both are empty. (GitHub Pages
+  allows such links; it does not allow using a site mainly as a shop.)
 - **Search engines:** changed pages are reported to Bing, Yandex and others on every run. Google
-  learns about a site from links or from Search Console: add the site there, put the code it
-  gives you in `verification.google` and submit `sitemap.xml`. (At a `github.io/<repository>`
+  learns about a site from links or from Search Console: add the site there, put the code or the
+  tag it gives you in `verification.google` and submit `sitemap.xml`. (At a `github.io/<repository>`
   address `robots.txt` is not read, so nothing else announces the sitemap.)
 - **Optional:** `siteUrl` for a custom domain, `contact` for the details that many countries
   require on a site that takes money.
