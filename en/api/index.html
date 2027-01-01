@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Free public holiday API (JSON and iCal) | Long Weekend Atlas</title><meta name="description" content="Free static JSON API and iCal feeds with public holidays, long weekends, bridge days and working days for 246 countries. No key needed."><link rel="canonical" href="https://barutor1.github.io/business/en/api/"><meta property="og:type" content="website"><meta property="og:site_name" content="Long Weekend Atlas"><meta property="og:title" content="Free public holiday API (JSON and iCal) | Long Weekend Atlas"><meta property="og:description" content="Free static JSON API and iCal feeds with public holidays, long weekends, bridge days and working days for 246 countries. No key needed."><meta property="og:url" content="https://barutor1.github.io/business/en/api/"><meta name="twitter:card" content="summary"><link rel="icon" href="/business/assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/business/assets/style.css"><script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Countries","item":"https://barutor1.github.io/business/en/"},{"@type":"ListItem","position":2,"name":"API"}]}</script></head><body><a class="skip" href="#main">Skip to content</a><div class="wrap"><header class="top"><a class="brand" href="/business/en/">Long Weekend Atlas</a><nav class="main" aria-label="Long Weekend Atlas"><a href="/business/en/#all">Countries</a><a href="/business/en/about/">About</a><a href="/business/en/api/">API</a></nav><details class="lang"><summary><span class="vh">Language: </span>English</summary><div><a href="/business/de/" hreflang="de" lang="de">Deutsch</a><a href="/business/fr/" hreflang="fr" lang="fr">Français</a><a href="/business/nl/" hreflang="nl" lang="nl">Nederlands</a><a href="/business/es/" hreflang="es" lang="es">Español</a><a href="/business/it/" hreflang="it" lang="it">Italiano</a><a href="/business/pt/" hreflang="pt-PT" lang="pt-PT">Português (Portugal)</a><a href="/business/pt-br/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="/business/pl/" hreflang="pl" lang="pl">Polski</a><a href="/business/sv/" hreflang="sv" lang="sv">Svenska</a></div></details></header><main id="main"><nav class="crumbs" aria-label="Breadcrumb"><a href="/business/en/">Countries</a> › <span>API</span></nav><h1>Public holiday API and calendar feeds</h1>
+<p class="lead">Static JSON files and iCalendar feeds for 246 countries and their regions. No key, no sign-up, no rate limit beyond fair use, and cross-origin requests are allowed.</p>
+<h2>JSON</h2>
+<p><code>https://barutor1.github.io/business/api/v1/{id}/{year}.json</code></p>
+<p><code>{id}</code> is an ISO country code such as <code>BE</code>, or a region id such as <code>DE-BY</code>. All ids are listed in <a href="/business/api/v1/index.json"><code>api/v1/index.json</code></a>, each with the years it has. Years 2026 to 2029 are available: a year is added every January and at most 8 years are kept. A year the data does not cover yet has no file.</p>
+<pre><code>{
+ &quot;id&quot;: &quot;BE&quot;,
+ &quot;country&quot;: &quot;BE&quot;,
+ &quot;subdivision&quot;: null,
+ &quot;name&quot;: &quot;Belgium&quot;,
+ &quot;year&quot;: 2027,
+ &quot;weekend&quot;: [
+  6,
+  7
+ ],
+ &quot;working_weekend_days&quot;: [],
+ &quot;holiday_count&quot;: 12,
+ &quot;holidays&quot;: [
+  {
+   &quot;date&quot;: &quot;2027-01-01&quot;,
+   &quot;name&quot;: &quot;Nieuwjaar&quot;,
+   &quot;name_en&quot;: &quot;New Year's Day&quot;,
+   &quot;tentative&quot;: false,
+   &quot;observed&quot;: false
+  },
+  {
+   &quot;date&quot;: &quot;2027-03-28&quot;,
+ …</code></pre>
+<ul>
+<li><code>weekend</code>: ISO weekday numbers, 1 = Monday … 7 = Sunday.</li>
+<li><code>holidays[].tentative</code>: the date is an estimate (lunar calendars). <code>observed</code>: a day in lieu, or the day a holiday was moved to.</li>
+<li><code>holiday_count</code>: the public holidays of the year, without the days in lieu that <code>holidays</code> also lists.</li>
+<li><code>working_weekend_days</code>: weekend days that are worked to make up for a day off. They count as working days.</li>
+<li><code>other_days</code>: days that are free for some people only (optional days, half days, bank or religious holidays). They are not part of any figure or plan.</li>
+<li><code>long_weekends</code>: breaks of three or more days that need no leave.</li>
+<li><code>bridge_days</code>: breaks around a holiday, with the working days to take off and the days off gained per leave day.</li>
+<li><code>working_days</code>: per month (January first) and in total.</li>
+<li><code>leave_plans</code>: the best set of breaks for 5, 10, 15, 20, 25 days of leave.</li>
+</ul>
+<h2>Calendar feeds</h2>
+<p><code>https://barutor1.github.io/business/ics/{id}.ics</code> is a subscribable calendar with all holidays from 2025 to 2030, named in English where the data has English names. Subscribe to it in Google Calendar, Outlook or Apple Calendar and it keeps itself up to date. The same feed with names in another language of this site is at <code>/ics/{language}/{id}.ics</code> (for example <code>/ics/de/DE-BY.ics</code>) for the places that have pages in that language.</p>
+<h2>Terms</h2>
+<p>Free to use, also commercially, under the MIT licence of the underlying <a href="https://github.com/vacanza/holidays" rel="noopener">python-holidays</a> data. Provided as is, without warranty. Please cache responses; the files change at most once a month.</p></main><footer><p>Dates are computed from the open-source python-holidays data and may contain errors. Regional, sector and company rules differ: check with your employer or an official source. Dates marked ≈ are estimates.</p><p>No cookies, no tracking. <a href="https://github.com/vacanza/holidays" rel="noopener">Data: python-holidays (MIT licence).</a> · <a href="https://github.com/barutor1/business" rel="noopener">Source code</a></p></footer></div><script type="module" src="/business/assets/app.js"></script></body></html>
